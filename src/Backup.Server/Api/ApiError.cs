@@ -53,7 +53,8 @@ public static class ErrorMapping
     private static string Describe(WebApplication app, Exception error)
     {
         SecretRedactor redactor = new(app.Services.GetRequiredService<Workspace>()
-            .Read((_, groups) => groups.Groups.SelectMany(g => g.Objects.Select(o => o.Password)).ToArray()));
+            .Read((devices, groups) => groups.Groups.SelectMany(g => g.Objects.Select(o => o.Password))
+                .Concat(devices.Devices.Select(d => d.Password)).ToArray()));
         return redactor.Redact($"{error.GetType().Name}: {error.Message}");
     }
 

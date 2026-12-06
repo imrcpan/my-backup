@@ -5,9 +5,10 @@ using Backup.Infra.Storage;
 
 namespace Backup.Server.Api;
 
-public sealed record DeviceDto(string Id, string Name, StorageDeviceKind Kind, string? Uuid, string? RcloneRemote, bool IsBuiltIn);
+public sealed record DeviceDto(string Id, string Name, StorageDeviceKind Kind, string? Uuid, string? RcloneRemote, bool IsBuiltIn, string? Url, string? Username, bool HasPassword);
 
-public sealed record DeviceRequest(string? Id, string? Name, StorageDeviceKind Kind, string? Uuid, string? RcloneRemote);
+/// <param name="Password">Of a WebDAV server. Empty on an update keeps the saved one.</param>
+public sealed record DeviceRequest(string? Id, string? Name, StorageDeviceKind Kind, string? Uuid, string? RcloneRemote, string? Url = null, string? Username = null, string? Password = null);
 
 /// <param name="State">"ok", "not_connected", "not_mounted", "mounted", "not_configured", "unreachable".</param>
 public sealed record DeviceStatusDto(string State, string? Message = null, string? MountPoint = null, bool ReadOnly = false);
@@ -17,7 +18,7 @@ public sealed record DirectoryDto(string Name, string Path);
 public static class DeviceEndpoints
 {
     public static DeviceDto ToDto(StorageDevice device) =>
-        new(device.Id, device.Name, device.Kind, device.Uuid, device.RcloneRemote, device.IsBuiltIn);
+        new(device.Id, device.Name, device.Kind, device.Uuid, device.RcloneRemote, device.IsBuiltIn, device.Url, device.Username, !string.IsNullOrEmpty(device.Password));
 
     public static void Map(WebApplication app)
     {
@@ -27,10 +28,10 @@ public static class DeviceEndpoints
             workspace.Read((devices, _) => devices.Devices.Select(ToDto).ToArray()));
 
         api.MapPost("/", (DeviceRequest request, Workspace workspace) => workspace.Write((devices, _) =>
-            ToDto(devices.Add(new StorageDevice(request.Id ?? "", request.Name ?? "", request.Kind, request.Uuid, request.RcloneRemote)))));
+            ToDto(devices.Add(new StorageDevice(request.Id ?? "", request.Name ?? "", request.Kind, request.Uuid, request.RcloneRemote, request.Url, request.Username, request.Password)))));
 
         api.MapPut("/{id}", (string id, DeviceRequest request, Workspace workspace) =>
-            ToDto(workspace.UpdateDevice(id, new StorageDevice(request.Id ?? id, request.Name ?? "", request.Kind, request.Uuid, request.RcloneRemote))));
+            ToDto(workspace.UpdateDevice(id, new StorageDevice(request.Id ?? id, request.Name ?? "", request.Kind, request.Uuid, request.RcloneRemote, request.Url, request.Username, request.Password))));
 
         api.MapDelete("/{id}", (string id, Workspace workspace) =>
         {
@@ -38,9 +39,10 @@ public static class DeviceEndpoints
             return Results.NoContent();
         });
 
-        api.MapGet("/{id}/status", async (string id, Workspace workspace, IDiskProbe probe, IRcloneClient rclone, CancellationToken cancellationToken) =>
+        api.MapGet("/{id}/status", async (string id, Workspace workspace, IDiskProbe probe, IRcloneClient rclone, WebDavRemotes webDav, CancellationToken cancellationToken) =>
         {
             StorageDevice device = Find(workspace, id);
+            webDav.Register(device);
             switch (device.Kind)
             {
                 case StorageDeviceKind.Local:

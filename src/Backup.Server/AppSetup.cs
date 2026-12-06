@@ -36,20 +36,25 @@ public static class AppSetup
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IDiskProbe>(_ => new DiskProbe());
         services.AddSingleton<IDiskLister>(sp => new DiskLister(sp.GetRequiredService<IProcessRunner>()));
-        services.AddSingleton<IDeviceResolver>(sp => new DeviceResolver(sp.GetRequiredService<IDiskProbe>()));
+        services.AddSingleton(sp => new WebDavRemotes(
+            sp.GetRequiredService<IProcessRunner>(),
+            sp.GetRequiredService<IConfiguration>()["RclonePath"] ?? "rclone"));
+        services.AddSingleton<IDeviceResolver>(sp => new DeviceResolver(sp.GetRequiredService<IDiskProbe>(), sp.GetRequiredService<WebDavRemotes>()));
         services.AddSingleton<IResticClient>(sp =>
         {
             IConfiguration configuration = sp.GetRequiredService<IConfiguration>();
             return new ResticClient(
                 sp.GetRequiredService<IProcessRunner>(),
-                new ResticOptions(configuration["ResticPath"] ?? "restic", configuration["RcloneConfig"]));
+                new ResticOptions(configuration["ResticPath"] ?? "restic", configuration["RcloneConfig"]),
+                sp.GetRequiredService<WebDavRemotes>());
         });
         services.AddSingleton<IRcloneClient>(sp =>
         {
             IConfiguration configuration = sp.GetRequiredService<IConfiguration>();
             return new RcloneClient(
                 sp.GetRequiredService<IProcessRunner>(),
-                new RcloneOptions(configuration["RclonePath"] ?? "rclone", configuration["RcloneConfig"]));
+                new RcloneOptions(configuration["RclonePath"] ?? "rclone", configuration["RcloneConfig"]),
+                sp.GetRequiredService<WebDavRemotes>());
         });
         services.AddSingleton(sp => new Workspace(new JsonStateStore(Path.Combine(DataDirectory(sp.GetRequiredService<IConfiguration>()), "state.json"))));
         services.AddSingleton(sp => new RunCatalog(
