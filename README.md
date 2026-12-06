@@ -3,7 +3,7 @@
 A desktop backup manager for Linux. It keeps a group of places (a folder, an
 external disk, an encrypted repository on a cloud drive) in step with each
 other. [restic](https://restic.net) does the backup, the encryption and the
-snapshots, and [rclone](https://rclone.org) reaches Google Drive.
+snapshots, and [rclone](https://rclone.org) reaches Google Drive and WebDAV servers.
 
 Nothing runs by itself. Every action starts as a **plan** that shows what
 would change, like a diff, and happens only after a second, explicit
@@ -13,11 +13,13 @@ confirmation.
 
 - **Storage device**: where data can live. This computer and Google Drive are
   built in; an external disk is added with the UUID of its file system and is
-  checked by it (connected, mounted, writable) before every use.
+  checked by it (connected, mounted, writable) before every use; a WebDAV
+  server is added with an address, a user name and a password (HTTP basic
+  authentication only).
 - **Backup group**: a set of **storage objects**. A storage object is a path
   on a device and is encrypted or not on its own. An encrypted object is a
   restic repository, and its password is saved. Everything on a cloud drive
-  must be encrypted.
+  must be encrypted, and so must everything on a WebDAV server.
 - **Run**: one object is chosen as the newest copy, and the others (all by
   default) are brought up to date from it:
 
@@ -71,6 +73,20 @@ Only one instance can use a data directory; a second one refuses to start.
 
 For Google Drive, add a cloud device (or use the built-in one) and choose
 "Sign in to Google" in its menu; rclone opens a browser for the sign-in.
+
+For a WebDAV server, add a device of that kind with its address (the folder that is to be
+its root), the user name and the password. The program defines the rclone remote itself for
+each rclone and restic process, through environment variables, so nothing is written to the
+rclone config; the password is saved in the data directory like the passwords of repositories,
+is never sent back to the interface (an empty field keeps it) and is removed from messages and
+logs. Use `https`: with `http` the credentials and the data cross the network in the clear, and
+the interface says so. Only basic authentication is supported.
+
+A network is never fully stable. rclone gets short timeouts for a stalled connection (a
+transfer that is slow but moving is not cut), and when restic keeps reporting retries (five
+times within ten minutes) the run is ended with the code `connection_lost` instead of hanging
+for the quarter of an hour that restic retries by itself. Nothing is lost by that: the next run
+goes on from the same repository. A file sync (rclone) stops by its own limited retries.
 
 ## Run it (development)
 
