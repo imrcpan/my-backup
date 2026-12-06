@@ -11,6 +11,9 @@ export function useNotify() {
     if (error instanceof ApiError) {
       // An error that nobody planned for has no translation; its message says what it was.
       if (error.code === 'unexpected') return `${t('error.unexpected')} ${error.message}`
+      // What the tool said (a refused password, an unreachable server) is what the user needs to act on.
+      if (error.code === 'rclone_failed' || error.code === 'restic_failed')
+        return `${t(`error.${error.code}`)} ${error.message}`
       const key = `error.${error.code}`
       return has(key) ? t(key) : error.message
     }
@@ -20,6 +23,7 @@ export function useNotify() {
   /** The text for an error code that came inside a run, with the message of the server as the fallback. */
   const describeCode = (code: string | undefined, message: string | undefined): string => {
     if (code === 'unexpected') return `${t('error.unexpected')} ${message ?? ''}`.trim()
+    if (code === 'rclone_failed' || code === 'restic_failed') return `${t(`error.${code}`)} ${message ?? ''}`.trim()
     const key = `error.${code}`
     return code && has(key) ? t(key) : (message ?? t('error.unexpected'))
   }
