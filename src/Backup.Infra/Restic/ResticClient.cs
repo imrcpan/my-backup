@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Backup.Core;
 using Backup.Infra.Logging;
 using Backup.Infra.Process;
+using Backup.Infra.Rclone;
 
 namespace Backup.Infra.Restic;
 
@@ -10,7 +11,7 @@ namespace Backup.Infra.Restic;
 /// Runs restic. The repository location goes in the arguments, the password only in
 /// the environment of the child process, so it is never on a command line.
 /// </summary>
-public sealed partial class ResticClient(IProcessRunner runner, ResticOptions? options = null) : IResticClient
+public sealed partial class ResticClient(IProcessRunner runner, ResticOptions? options = null, WebDavRemotes? webDav = null) : IResticClient
 {
     private readonly ResticOptions _options = options ?? new ResticOptions();
 
@@ -442,7 +443,7 @@ public sealed partial class ResticClient(IProcessRunner runner, ResticOptions? o
     internal const int ExitLocked = 11;
     internal const int ExitWrongPassword = 12;
 
-    internal Task<ProcessResult> RunRawAsync(
+    internal async Task<ProcessResult> RunRawAsync(
         ResticRepository repository,
         IReadOnlyList<string> arguments,
         Action<string>? onLine,
@@ -472,7 +473,19 @@ public sealed partial class ResticClient(IProcessRunner runner, ResticOptions? o
             environment["RCLONE_CONFIG"] = _options.RcloneConfigFile;
         }
 
-        return runner.RunAsync(new ProcessSpec(_options.ExecutablePath, all, environment, CaptureStandardOutput: captureOutput), onLine, null, cancellationToken);
+        if (webDav != null)
+        {
+            // The remotes of WebDAV servers reach the rclone that restic starts through its environment.
+            foreach ((string name, string? value) in await webDav.EnvironmentAsync(cancellationToken))
+            {
+                environment[name] = value;
+            }
+        }
+
+        ProcessResult result = await runner.RunAsync(new ProcessSpec(_options.ExecutablePath, all, environment, CaptureStandardOutput: captureOutput), onLine, null, cancellationToken);
+        return webDav == null || webDav.Secrets.Count == 0
+            ? result
+            : result with { StandardError = new SecretRedactor(webDav.Secrets).Redact(result.StandardError) };
     }
 
     /// <summary>Turns a failed run into an <see cref="ExternalToolException"/> with a stable code.</summary>

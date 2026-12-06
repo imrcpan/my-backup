@@ -76,7 +76,7 @@ public interface IRcloneClient
     Task SyncAsync(string source, string target, long maxDeletes, Action<RcloneSyncProgress>? onProgress = null, CancellationToken cancellationToken = default);
 }
 
-public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? options = null) : IRcloneClient
+public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? options = null, WebDavRemotes? webDav = null) : IRcloneClient
 {
     private readonly RcloneOptions _options = options ?? new RcloneOptions();
 
@@ -117,7 +117,7 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
     public async Task CreateGoogleDriveRemoteAsync(string remote, Action<string>? onLine = null, CancellationToken cancellationToken = default)
     {
         ValidateRemote(remote);
-        SecretRedactor redactor = SecretRedactor.None;
+        SecretRedactor redactor = new(webDav?.Secrets ?? []);
         ProcessResult result = await RunAsync(["config", "create", remote, "drive", "scope=drive"], line => onLine?.Invoke(redactor.Redact(line)), cancellationToken);
         Ensure(result);
     }
@@ -244,7 +244,7 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
         }
     }
 
-    private Task<ProcessResult> RunAsync(IReadOnlyList<string> arguments, Action<string>? onLine, CancellationToken cancellationToken, Action<string>? onErrorLine = null)
+    private async Task<ProcessResult> RunAsync(IReadOnlyList<string> arguments, Action<string>? onLine, CancellationToken cancellationToken, Action<string>? onErrorLine = null)
     {
         List<string> all = [];
         if (_options.ConfigFile != null)
@@ -254,7 +254,8 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
         }
 
         all.AddRange(arguments);
-        return runner.RunAsync(new ProcessSpec(_options.ExecutablePath, all), onLine, onErrorLine, cancellationToken);
+        IReadOnlyDictionary<string, string?>? environment = webDav == null ? null : await webDav.EnvironmentAsync(cancellationToken);
+        return await runner.RunAsync(new ProcessSpec(_options.ExecutablePath, all, environment), onLine, onErrorLine, cancellationToken);
     }
 
     private static void ValidateRemote(string remote)
@@ -265,7 +266,7 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
         }
     }
 
-    private static void Ensure(ProcessResult result)
+    private void Ensure(ProcessResult result)
     {
         if (!result.Succeeded)
         {
@@ -273,9 +274,9 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
         }
     }
 
-    private static string Clean(string error)
+    private string Clean(string error)
     {
-        string text = SecretRedactor.None.Redact(error).Trim();
+        string text = new SecretRedactor(webDav?.Secrets ?? []).Redact(error).Trim();
         return text.Length == 0 ? "rclone failed." : text;
     }
 }

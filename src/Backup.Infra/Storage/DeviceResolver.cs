@@ -1,11 +1,12 @@
 using Backup.Core;
 using Backup.Infra.Disks;
+using Backup.Infra.Rclone;
 
 namespace Backup.Infra.Storage;
 
 /// <summary>Where a storage object really is, once its device was found to be usable.</summary>
 /// <param name="FileSystemPath">An absolute path, for a local directory or a mounted disk; null on a cloud drive.</param>
-/// <param name="RcloneRemote">The rclone remote, for a cloud drive; null otherwise.</param>
+/// <param name="RcloneRemote">The rclone remote, for a cloud drive or a WebDAV server; null otherwise.</param>
 /// <param name="RclonePath">The path on the remote, with a leading slash.</param>
 public sealed record ResolvedLocation(StorageObject Object, StorageDevice Device, string? FileSystemPath, string? RcloneRemote, string? RclonePath)
 {
@@ -26,7 +27,7 @@ public interface IDeviceResolver
     ResolvedLocation Resolve(StorageObject item, StorageDevice device, bool forWrite);
 }
 
-public sealed class DeviceResolver(IDiskProbe diskProbe) : IDeviceResolver
+public sealed class DeviceResolver(IDiskProbe diskProbe, WebDavRemotes? webDav = null) : IDeviceResolver
 {
     public ResolvedLocation Resolve(StorageObject item, StorageDevice device, bool forWrite)
     {
@@ -36,6 +37,11 @@ public sealed class DeviceResolver(IDiskProbe diskProbe) : IDeviceResolver
                 return new ResolvedLocation(item, device, item.Path, null, null);
 
             case StorageDeviceKind.Rclone:
+                return new ResolvedLocation(item, device, null, device.RcloneRemote!, item.Path);
+
+            case StorageDeviceKind.WebDav:
+                // The remote is defined for rclone and restic from now on, with the address and the password of the device.
+                webDav?.Register(device);
                 return new ResolvedLocation(item, device, null, device.RcloneRemote!, item.Path);
 
             default:
