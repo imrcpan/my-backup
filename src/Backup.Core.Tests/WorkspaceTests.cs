@@ -103,6 +103,21 @@ public class WorkspaceTests
     }
 
     [Fact]
+    public void Data_on_a_webdav_server_must_be_encrypted_too()
+    {
+        Workspace workspace = new(new MemoryStore());
+        string group = workspace.Write((_, groups) => groups.AddGroup("G")).Id;
+        workspace.Write((devices, _) => devices.Add(new("nas", "NAS", StorageDeviceKind.WebDav, Url: "https://nas.example/dav", Username: "bob", Password: "pw")));
+        Assert.Equal("cloud_requires_encryption", CodeOf(() => workspace.AddObject(group, "nas", "/x", false, null)));
+        Assert.Equal("nas", workspace.AddObject(group, "nas", "/x", true, "pw").DeviceId);
+
+        workspace.Write((devices, _) => devices.Add(new("disk", "Disk", StorageDeviceKind.ExternalDisk, Uuid: "AAAA-AAAA")));
+        workspace.AddObject(group, "disk", "/y", false, null);
+        StorageDevice asDav = new("disk", "Disk", StorageDeviceKind.WebDav, Url: "https://nas.example/dav", Username: "bob", Password: "pw");
+        Assert.Equal("cloud_requires_encryption", CodeOf(() => workspace.UpdateDevice("disk", asDav)));
+    }
+
+    [Fact]
     public void A_device_in_use_by_a_plain_object_cannot_become_a_cloud_drive()
     {
         Workspace workspace = new(new MemoryStore());

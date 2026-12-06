@@ -49,6 +49,12 @@ public sealed class StorageDeviceCatalog
             throw new DomainException("device_not_found", "The storage device does not exist.");
         }
 
+        // The password is never sent to the user interface, so an empty one on a WebDAV server means "keep the saved one".
+        if (device.Kind == StorageDeviceKind.WebDav && string.IsNullOrEmpty(device.Password) && _devices[index].Kind == StorageDeviceKind.WebDav)
+        {
+            device = device with { Password = _devices[index].Password };
+        }
+
         StorageDevice valid = device.Validated();
         if (_devices[index].IsBuiltIn && (valid.Id != id || valid.Kind != _devices[index].Kind))
         {

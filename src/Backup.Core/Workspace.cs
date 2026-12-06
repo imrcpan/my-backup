@@ -77,7 +77,7 @@ public sealed class Workspace
     public StorageDevice UpdateDevice(string deviceId, StorageDevice device) => Write((devices, groups) =>
     {
         // Checked before the catalog is changed, so a refusal leaves everything as it was.
-        if (device.Kind == StorageDeviceKind.Rclone && groups.Groups.Any(g => g.Objects.Any(o => o.DeviceId == deviceId && !o.Encrypted)))
+        if (device.IsRemote && groups.Groups.Any(g => g.Objects.Any(o => o.DeviceId == deviceId && !o.Encrypted)))
         {
             throw new DomainException("cloud_requires_encryption", "A plain object still uses this device, and data on a cloud drive must be encrypted.");
         }
@@ -102,7 +102,7 @@ public sealed class Workspace
     {
         StorageDevice device = devices.Find((deviceId ?? "").Trim())
             ?? throw new DomainException("device_not_found", "The storage device does not exist.");
-        if (device.Kind == StorageDeviceKind.Rclone && !encrypted)
+        if (device.IsRemote && !encrypted)
         {
             throw new DomainException("cloud_requires_encryption", "Data on a cloud drive must be encrypted.");
         }

@@ -87,4 +87,67 @@ public class StorageDeviceCatalogTests
         Assert.Equal(["local", "gdrive", "media"], catalog.Devices.Select(d => d.Id));
         Assert.Equal("mydrive", catalog.Find("gdrive")!.RcloneRemote);
     }
+
+    private static StorageDevice Dav(string id = "nas", string url = "https://nas.example/dav/", string user = "bob", string? password = "secret") =>
+        new(id, "NAS", StorageDeviceKind.WebDav, Url: url, Username: user, Password: password);
+
+    [Fact]
+    public void A_webdav_device_is_normalized_and_gets_a_remote_name_made_from_its_id()
+    {
+        StorageDevice added = new StorageDeviceCatalog().Add(Dav(url: " https://nas.example/dav/ ", user: " bob "));
+        Assert.Equal("https://nas.example/dav", added.Url);
+        Assert.Equal("bob", added.Username);
+        Assert.Equal("secret", added.Password);
+        Assert.Equal("dav6e6173", added.RcloneRemote);
+        Assert.True(added.IsRemote);
+        Assert.Null(added.Uuid);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nas.example/dav")]
+    [InlineData("ftp://nas.example/")]
+    [InlineData("https://bob:pw@nas.example/")]
+    [InlineData("https://nas.example/dav?x=1")]
+    [InlineData("https://nas.example/dav#top")]
+    public void A_webdav_address_must_be_http_or_https_without_credentials_query_or_fragment(string url) =>
+        Assert.Equal("device_url_invalid", CodeOf(() => new StorageDeviceCatalog().Add(Dav(url: url))));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a:b")]
+    [InlineData("a\nb")]
+    public void A_webdav_user_name_cannot_be_empty_or_hold_a_colon_or_a_control_character(string user) =>
+        Assert.Equal("device_username_invalid", CodeOf(() => new StorageDeviceCatalog().Add(Dav(user: user))));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void A_new_webdav_device_needs_a_password(string? password) =>
+        Assert.Equal("device_password_invalid", CodeOf(() => new StorageDeviceCatalog().Add(Dav(password: password))));
+
+    [Fact]
+    public void An_empty_password_on_update_keeps_the_saved_one_and_a_new_one_replaces_it()
+    {
+        StorageDeviceCatalog catalog = new();
+        catalog.Add(Dav());
+        Assert.Equal("secret", catalog.Update("nas", Dav(user: "alice", password: "")).Password);
+        Assert.Equal("alice", catalog.Find("nas")!.Username);
+        Assert.Equal("fresh", catalog.Update("nas", Dav(password: "fresh")).Password);
+    }
+
+    [Fact]
+    public void A_device_of_another_kind_turned_into_webdav_must_bring_a_password_and_loses_the_other_fields()
+    {
+        StorageDeviceCatalog catalog = new();
+        catalog.Add(Disk("nas", "NAS"));
+        Assert.Equal("device_password_invalid", CodeOf(() => catalog.Update("nas", Dav(password: ""))));
+        StorageDevice turned = catalog.Update("nas", Dav());
+        Assert.Null(turned.Uuid);
+
+        StorageDevice back = catalog.Update("nas", Disk("nas", "NAS"));
+        Assert.Null(back.Url);
+        Assert.Null(back.Password);
+        Assert.Null(back.RcloneRemote);
+    }
 }
