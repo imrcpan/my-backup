@@ -10,7 +10,7 @@ export const en = {
   'theme.toggle': 'Change theme',
   'language.toggle': 'Change language',
   'page.devices.title': 'Storage devices',
-  'page.devices.description': 'Where data can live: this computer, external disks and cloud drives.',
+  'page.devices.description': 'Where data can live: this computer, external disks, cloud drives and WebDAV servers.',
   'page.groups.title': 'Backup groups',
   'page.groups.description': 'Sets of storage objects that are kept in step with each other.',
   'page.runs.title': 'Runs',
@@ -40,6 +40,10 @@ export const en = {
   'error.device_name_invalid': 'The name must be 1–64 characters.',
   'error.device_uuid_invalid': 'An external disk needs the UUID of its file system.',
   'error.device_remote_invalid': 'A cloud drive needs the name of an rclone remote.',
+  'error.device_url_invalid':
+    'A WebDAV server needs an http or https address, without a user name, a query or a fragment.',
+  'error.device_username_invalid': 'The user name must be 1–128 characters and must not contain “:”.',
+  'error.device_password_invalid': 'A WebDAV server needs a password.',
   'error.device_not_found': 'The storage device does not exist.',
   'error.device_builtin': 'A built-in device cannot be removed, and its id and kind cannot change.',
   'error.device_id_taken': 'Another device already uses this id.',
@@ -99,6 +103,8 @@ export const en = {
   'error.remote_invalid': 'The rclone remote name is not valid.',
   'error.rclone_failed': 'rclone failed.',
   'error.restic_failed': 'restic failed.',
+  'error.connection_lost':
+    'The connection to the server was lost, so the run was stopped. Nothing was lost; run it again when the server can be reached.',
   'error.tool_not_started': 'A program could not be started. Is restic or rclone installed?',
   'error.state_corrupt': 'A saved file cannot be read. It was left as it is.',
   'devices.add': 'Add device',
@@ -111,6 +117,7 @@ export const en = {
   'devices.kind.Local': 'This computer',
   'devices.kind.ExternalDisk': 'External disk',
   'devices.kind.Rclone': 'Cloud drive',
+  'devices.kind.WebDav': 'WebDAV server',
   'devices.builtin': 'Built in',
   'devices.field.id': 'Id',
   'devices.field.id.hint':
@@ -121,6 +128,16 @@ export const en = {
   'devices.field.uuid.hint': 'Find it with “lsblk -o NAME,UUID”. The disk is checked by it before every use.',
   'devices.field.remote': 'rclone remote',
   'devices.field.remote.hint': 'The name of a remote of rclone, without the colon.',
+  'devices.field.url': 'Address',
+  'devices.field.url.hint':
+    'The address of the WebDAV server, including the folder that is its root, for example https://example.com/dav.',
+  'devices.field.url.insecure':
+    'With http the user name, the password and the data cross the network in the clear. Use https unless the network is your own.',
+  'devices.field.username': 'User name',
+  'devices.field.password': 'Password',
+  'devices.field.password.keep': 'Saved. Leave empty to keep it.',
+  'devices.field.password.hint':
+    'Basic authentication. It is kept in the data directory of this program, like the passwords of repositories.',
   'devices.status.ok': 'Ready',
   'devices.status.not_connected': 'Not connected',
   'devices.status.not_mounted': 'Not mounted',

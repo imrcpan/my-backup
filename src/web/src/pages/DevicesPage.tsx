@@ -8,6 +8,7 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
+  ServerIcon,
   Trash2Icon,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -40,6 +41,7 @@ const kindIcon: Record<DeviceKind, typeof LaptopIcon> = {
   Local: LaptopIcon,
   ExternalDisk: HardDriveIcon,
   Rclone: CloudIcon,
+  WebDav: ServerIcon,
 }
 
 export function DevicesPage() {
@@ -151,7 +153,9 @@ export function DevicesPage() {
                       </TableCell>
                       <TableCell>{t(`devices.kind.${device.kind}`)}</TableCell>
                       <TableCell className="hidden font-mono text-xs text-muted-foreground md:table-cell">
-                        {device.uuid ?? (device.rcloneRemote ? `${device.rcloneRemote}:` : '')}
+                        {device.kind === 'WebDav'
+                          ? `${device.username}@${device.url}`
+                          : (device.uuid ?? (device.rcloneRemote ? `${device.rcloneRemote}:` : ''))}
                       </TableCell>
                       <TableCell>
                         {device.kind === 'Local' ? (

@@ -1,6 +1,6 @@
 // The shapes that the server answers with (see Backup.Server/Api).
 
-export type DeviceKind = 'Local' | 'ExternalDisk' | 'Rclone'
+export type DeviceKind = 'Local' | 'ExternalDisk' | 'Rclone' | 'WebDav'
 
 export type Device = {
   id: string
@@ -9,6 +9,10 @@ export type Device = {
   uuid?: string
   rcloneRemote?: string
   isBuiltIn: boolean
+  url?: string
+  username?: string
+  /** The password itself is never sent to the browser. */
+  hasPassword?: boolean
 }
 
 export type DeviceInput = {
@@ -17,6 +21,10 @@ export type DeviceInput = {
   kind: DeviceKind
   uuid?: string
   rcloneRemote?: string
+  url?: string
+  username?: string
+  /** Empty on a change keeps the saved password. */
+  password?: string
 }
 
 export type DeviceStatus = {

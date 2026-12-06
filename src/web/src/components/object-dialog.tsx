@@ -57,8 +57,8 @@ export function ObjectDialog({
   }, [open, object, devices])
 
   const device = devices.find((item) => item.id === deviceId)
-  // Data on a cloud drive is always encrypted.
-  const forced = device?.kind === 'Rclone'
+  // Data on a cloud drive or a WebDAV server is always encrypted.
+  const forced = device?.kind === 'Rclone' || device?.kind === 'WebDav'
   const isEncrypted = forced || encrypted
   const keepsPassword = object?.encrypted === true && object.hasPassword
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { EyeIcon, EyeOffIcon } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DiskPicker, diskName } from '@/components/disk-picker'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -38,6 +41,10 @@ export function DeviceDialog({
   const [kind, setKind] = useState<DeviceKind>('ExternalDisk')
   const [uuid, setUuid] = useState('')
   const [remote, setRemote] = useState('')
+  const [url, setUrl] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -46,6 +53,11 @@ export function DeviceDialog({
     setKind(device?.kind ?? 'ExternalDisk')
     setUuid(device?.uuid ?? '')
     setRemote(device?.rcloneRemote ?? '')
+    setUrl(device?.url ?? '')
+    setUsername(device?.username ?? '')
+    // The saved password is not sent to the browser; empty keeps it.
+    setPassword('')
+    setShowPassword(false)
   }, [open, device])
 
   const save = useMutation({
@@ -56,6 +68,9 @@ export function DeviceDialog({
         kind,
         uuid: kind === 'ExternalDisk' ? uuid : undefined,
         rcloneRemote: kind === 'Rclone' ? remote : undefined,
+        url: kind === 'WebDav' ? url : undefined,
+        username: kind === 'WebDav' ? username : undefined,
+        password: kind === 'WebDav' ? password : undefined,
       }
       return device ? api.devices.update(device.id, input) : api.devices.create(input)
     },
@@ -85,6 +100,7 @@ export function DeviceDialog({
   const kinds: { value: DeviceKind; label: string }[] = [
     { value: 'ExternalDisk', label: t('devices.kind.ExternalDisk') },
     { value: 'Rclone', label: t('devices.kind.Rclone') },
+    { value: 'WebDav', label: t('devices.kind.WebDav') },
   ]
   const fixedKind = device != null && (device.isBuiltIn || device.kind === 'Local')
   const items = fixedKind ? [{ value: kind, label: t(`devices.kind.${kind}`) }] : kinds
@@ -174,6 +190,57 @@ export function DeviceDialog({
                 />
                 <FieldDescription>{t('devices.field.remote.hint')}</FieldDescription>
               </Field>
+            )}
+            {kind === 'WebDav' && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="device-url">{t('devices.field.url')}</FieldLabel>
+                  <Input
+                    id="device-url"
+                    value={url}
+                    autoComplete="off"
+                    placeholder="https://example.com/remote.php/dav/files/me"
+                    onChange={(event) => setUrl(event.target.value)}
+                  />
+                  <FieldDescription>{t('devices.field.url.hint')}</FieldDescription>
+                  {/^http:\/\//i.test(url.trim()) && (
+                    <Alert variant="destructive">
+                      <AlertDescription>{t('devices.field.url.insecure')}</AlertDescription>
+                    </Alert>
+                  )}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="device-username">{t('devices.field.username')}</FieldLabel>
+                  <Input
+                    id="device-username"
+                    value={username}
+                    autoComplete="off"
+                    onChange={(event) => setUsername(event.target.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="device-password">{t('devices.field.password')}</FieldLabel>
+                  <InputGroup>
+                    <InputGroupInput
+                      id="device-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      autoComplete="new-password"
+                      placeholder={device?.hasPassword ? t('devices.field.password.keep') : undefined}
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        aria-label={showPassword ? t('object.password.hide') : t('object.password.show')}
+                        onClick={() => setShowPassword(!showPassword)}
+                      >
+                        {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                  <FieldDescription>{t('devices.field.password.hint')}</FieldDescription>
+                </Field>
+              </>
             )}
           </FieldGroup>
         </form>
