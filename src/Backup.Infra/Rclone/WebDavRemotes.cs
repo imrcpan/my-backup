@@ -50,6 +50,17 @@ public sealed class WebDavRemotes(IProcessRunner runner, string rcloneExecutable
             environment[prefix + "PASS"] = entry.Obscured;
         }
 
+        if (environment.Count > 0)
+        {
+            // A lost network must show as a failed request within seconds, not after rclone's defaults (a minute to connect,
+            // five minutes without data, ten retries), or restic cannot tell that it has to give up. The timeout counts
+            // the time without any data moving, so a slow upload is not cut.
+            environment["RCLONE_CONTIMEOUT"] = "15s";
+            environment["RCLONE_TIMEOUT"] = "30s";
+            environment["RCLONE_LOW_LEVEL_RETRIES"] = "2";
+            environment["RCLONE_RETRIES"] = "2";
+        }
+
         return environment;
     }
 

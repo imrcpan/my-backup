@@ -482,7 +482,45 @@ public sealed partial class ResticClient(IProcessRunner runner, ResticOptions? o
             }
         }
 
-        ProcessResult result = await runner.RunAsync(new ProcessSpec(_options.ExecutablePath, all, environment, CaptureStandardOutput: captureOutput), onLine, null, cancellationToken);
+        // A lost connection is not reported by restic as a failure for a quarter of an hour; it is ended sooner here.
+        using CancellationTokenSource lost = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Queue<DateTimeOffset> retries = new();
+        bool connectionLost = false;
+        ProcessResult result;
+        try
+        {
+            result = await runner.RunAsync(
+                new ProcessSpec(_options.ExecutablePath, all, environment, CaptureStandardOutput: captureOutput),
+                onLine,
+                line =>
+                {
+                    if (!line.Contains("retrying after", StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    retries.Enqueue(now);
+                    while (now - retries.Peek() > ResticOptions.ConnectionRetryWindow)
+                    {
+                        retries.Dequeue();
+                    }
+
+                    if (retries.Count >= _options.MaxRetryReports && !connectionLost)
+                    {
+                        connectionLost = true;
+                        lost.Cancel();
+                    }
+                },
+                lost.Token);
+        }
+        catch (OperationCanceledException) when (connectionLost && !cancellationToken.IsCancellationRequested)
+        {
+            throw new ExternalToolException(
+                "connection_lost",
+                $"The connection to the repository was lost: restic kept retrying ({_options.MaxRetryReports} times within {ResticOptions.ConnectionRetryWindow.TotalMinutes:F0} minutes). Nothing was lost; run it again when the server is reachable.");
+        }
+
         return webDav == null || webDav.Secrets.Count == 0
             ? result
             : result with { StandardError = new SecretRedactor(webDav.Secrets).Redact(result.StandardError) };
