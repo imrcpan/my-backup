@@ -10,7 +10,7 @@ namespace Backup.App.Execution;
 
 public sealed partial class RunService
 {
-    /// <summary>The group and its devices when the run began, and the redactor for the passwords of its objects.</summary>
+    /// <summary>The group and its devices when the run began, and the redactor for the passwords of its objects and of its WebDAV servers.</summary>
     private sealed record Context(BackupGroup Group, IReadOnlyDictionary<string, StorageDevice> Devices, SecretRedactor Redactor, string SourceObjectId);
 
     private async Task ExecuteAsync(string runId, CancellationToken cancellationToken)
@@ -117,7 +117,7 @@ public sealed partial class RunService
             return new Context(
                 new BackupGroup { Id = group.Id, Name = group.Name, Objects = [.. group.Objects] },
                 devices.Devices.ToDictionary(d => d.Id),
-                new SecretRedactor(group.Objects.Select(o => o.Password)),
+                new SecretRedactor(group.Objects.Select(o => o.Password).Concat(devices.Devices.Select(d => d.Password))),
                 run.SourceObjectId);
         });
     }

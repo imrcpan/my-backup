@@ -137,6 +137,24 @@ public sealed class RunServiceControlTests : IDisposable
     }
 
     [Fact]
+    public async Task The_password_of_a_webdav_server_is_removed_from_the_error_and_the_log()
+    {
+        // The remote of the server "nas" is called dav6e6173; the config gives it rclone's local backend, so no server is needed.
+        File.AppendAllText(_fx.Planner.RcloneConfig, "\n[dav6e6173]\ntype = local\n");
+        _fx.Planner.Workspace.Write((devices, _) => devices.Add(
+            new StorageDevice("nas", "NAS", StorageDeviceKind.WebDav, Url: "https://nas.example/dav", Username: "bob", Password: "dav-secret-1")));
+        StorageObject onServer = _fx.Planner.Workspace.AddObject(_fx.Planner.GroupId, "nas", Path.Combine(_fx.Planner.Root, "dav"), true, "repo-pw-9");
+        _restic.OnBackup = (_, _, _, _) => throw new ExternalToolException("restic_failed", "Fatal: 401 for bob:dav-secret-1 at the server");
+        Run plan = await _fx.PlanSync(_source, onServer);
+
+        Run run = await _fx.RunToEnd(plan);
+
+        Assert.Equal("restic_failed", run.Steps[0].ErrorCode);
+        Assert.DoesNotContain("dav-secret-1", run.Steps[0].ErrorMessage);
+        Assert.DoesNotContain("dav-secret-1", string.Join('\n', _fx.Log.Tail(plan.Id, 100)));
+    }
+
+    [Fact]
     public async Task A_known_tool_error_is_logged_without_a_stack_and_without_the_password()
     {
         _restic.OnBackup = (_, _, _, _) => throw new ExternalToolException("restic_failed", $"Fatal: {_first.Password} rejected");
