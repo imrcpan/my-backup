@@ -67,7 +67,7 @@ public interface IRcloneClient
     /// Finds what making <paramref name="target"/> look like <paramref name="source"/> would copy and delete.
     /// Both are a directory or "remote:/path".
     /// </summary>
-    Task<RcloneSyncPlan> PlanSyncAsync(string source, string target, CancellationToken cancellationToken = default);
+    Task<RcloneSyncPlan> PlanSyncAsync(string source, string target, CancellationToken cancellationToken = default, Action<RcloneSyncItem>? onItem = null);
 
     /// <summary>
     /// Makes the target look like the source. It stops before it deletes more than
@@ -127,7 +127,7 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
     /// <summary>How many entries of a plan are kept whole, for the complete diff that the user can download.</summary>
     public const int MaxDiffItems = 1_000_000;
 
-    public async Task<RcloneSyncPlan> PlanSyncAsync(string source, string target, CancellationToken cancellationToken = default)
+    public async Task<RcloneSyncPlan> PlanSyncAsync(string source, string target, CancellationToken cancellationToken = default, Action<RcloneSyncItem>? onItem = null)
     {
         ValidateLocation(source);
         ValidateLocation(target);
@@ -144,6 +144,7 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
                     return;
                 }
 
+                onItem?.Invoke(new RcloneSyncItem(action, path, size));
                 if (action == "copy")
                 {
                     copies++;

@@ -27,6 +27,20 @@ public sealed class DirectoryScannerTests : IDisposable
     }
 
     [Fact]
+    public void Each_file_is_told_as_it_is_found()
+    {
+        Put("a.txt", 10);
+        Put("sub/b.txt", 20);
+        List<(string Path, long Size)> found = [];
+
+        DirectoryScan scan = DirectoryScanner.Scan(_root, 1, CancellationToken.None, (path, size) => found.Add((path, size)));
+
+        Assert.Equal(2, found.Count);
+        Assert.Equal(scan.Files, found.Count);
+        Assert.Equal(scan.Bytes, found.Sum(f => f.Size));
+    }
+
+    [Fact]
     public void Files_and_bytes_are_counted_below_the_directory_and_the_first_ones_are_listed()
     {
         Put("a.txt", 10);

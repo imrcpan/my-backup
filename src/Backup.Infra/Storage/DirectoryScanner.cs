@@ -17,8 +17,9 @@ public static class DirectoryScanner
     /// not followed: a link that leads back up would otherwise make the walk endless, and what is behind a link
     /// would be counted twice. Only regular files are counted.
     /// </summary>
+    /// <param name="onFile">Told of each file as it is found, in the order of the walk, on the thread that walks.</param>
     /// <exception cref="OperationCanceledException">The scan was cancelled; a big source takes a while.</exception>
-    public static DirectoryScan Scan(string directory, int maxLines, CancellationToken cancellationToken)
+    public static DirectoryScan Scan(string directory, int maxLines, CancellationToken cancellationToken, Action<string, long>? onFile = null)
     {
         FileSystemEnumerable<(string Path, long Length)> files = new(
             directory,
@@ -36,6 +37,7 @@ public static class DirectoryScanner
             cancellationToken.ThrowIfCancellationRequested();
             count++;
             bytes += length;
+            onFile?.Invoke(path, length);
             if (all.Count < MaxAll)
             {
                 all.Add((path, length));

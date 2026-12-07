@@ -20,7 +20,7 @@ public sealed class UnexpectedErrorTests : IDisposable
 
         public Task<IReadOnlyList<RcloneEntry>> ListDirectoriesAsync(string remote, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<RcloneSyncPlan> PlanSyncAsync(string source, string target, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<RcloneSyncPlan> PlanSyncAsync(string source, string target, CancellationToken cancellationToken = default, Action<RcloneSyncItem>? onItem = null) => throw new NotSupportedException();
 
         public Task SyncAsync(string source, string target, long maxDeletes, Action<RcloneSyncProgress>? onProgress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }

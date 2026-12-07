@@ -53,6 +53,18 @@ public sealed class RcloneSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Plan_tells_each_item_as_rclone_says_it()
+    {
+        Put(_a, "x.txt", "hello");
+        Put(_b, "extra.txt", "only in target");
+        List<RcloneSyncItem> told = [];
+
+        await _client.PlanSyncAsync(_a, _b, Ct, told.Add);
+
+        Assert.Equal(["copy:x.txt", "delete:extra.txt"], told.Select(i => $"{i.Action}:{i.Path}").Order());
+    }
+
+    [Fact]
     public async Task Sync_makes_the_target_like_the_source_and_never_touches_the_source()
     {
         Put(_a, "x.txt", "hello");

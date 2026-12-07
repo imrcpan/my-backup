@@ -15,7 +15,7 @@ public interface IResticClient
     Task<IReadOnlyList<ResticNode>> ListAsync(ResticRepository repository, string snapshotId, string directory, CancellationToken cancellationToken = default);
 
     /// <summary>Finds out what a backup of the directory would save, without saving anything.</summary>
-    Task<ResticBackupPlan> PlanBackupAsync(ResticRepository repository, string sourceDirectory, CancellationToken cancellationToken = default);
+    Task<ResticBackupPlan> PlanBackupAsync(ResticRepository repository, string sourceDirectory, CancellationToken cancellationToken = default, Action<ResticPlanItem>? onItem = null);
 
     Task<ResticBackupSummary> BackupAsync(
         ResticRepository repository,

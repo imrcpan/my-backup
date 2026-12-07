@@ -133,8 +133,47 @@ public sealed partial class RunPlanner(
         step.ErrorMessage = message;
     }
 
+    /// <summary>
+    /// Shows what a tool finds while it is still looking: the counts and the first lines of the step, in the order
+    /// the tool says them. The sorted result replaces them when the tool is done.
+    /// </summary>
+    private sealed class LiveLines(Run run, RunStep step, IPlanSink? sink)
+    {
+        public void Add(string action, string path, long size)
+        {
+            switch (action)
+            {
+                case "new" or "copy":
+                    step.ToAdd++;
+                    step.Bytes += size;
+                    break;
+                case "modified":
+                    step.ToChange++;
+                    step.Bytes += size;
+                    break;
+                case "delete":
+                    step.ToDelete++;
+                    step.BytesToDelete += size;
+                    break;
+            }
+
+            if (step.Lines.Count < MaxLines)
+            {
+                step.Lines.Add(new PlanLine { Action = action, Path = path, Size = size });
+            }
+            else
+            {
+                step.LinesTruncated = true;
+            }
+
+            sink?.Publish(run, false);
+        }
+    }
+
+    /// <summary>Puts the final lines in place of the ones that were shown live.</summary>
     private static void AddLines(RunStep step, IEnumerable<PlanLine> lines, bool truncated)
     {
+        step.Lines.Clear();
         step.Lines.AddRange(lines);
         step.LinesTruncated = truncated;
     }

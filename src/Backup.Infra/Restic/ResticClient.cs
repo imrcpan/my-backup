@@ -239,7 +239,7 @@ public sealed partial class ResticClient(IProcessRunner runner, ResticOptions? o
         }
     }
 
-    public async Task<ResticBackupPlan> PlanBackupAsync(ResticRepository repository, string sourceDirectory, CancellationToken cancellationToken = default)
+    public async Task<ResticBackupPlan> PlanBackupAsync(ResticRepository repository, string sourceDirectory, CancellationToken cancellationToken = default, Action<ResticPlanItem>? onItem = null)
     {
         List<ResticPlanItem> items = [];
         long total = 0;
@@ -260,13 +260,16 @@ public sealed partial class ResticClient(IProcessRunner runner, ResticOptions? o
                     && !message.Value.GetProperty("item").GetString()!.EndsWith('/'))
                 {
                     total++;
+                    ResticPlanItem item = new(
+                        message.Value.GetProperty("action").GetString()!,
+                        message.Value.GetProperty("item").GetString()!,
+                        message.Value.GetProperty("data_size").GetInt64());
                     if (items.Count < MaxDiffItems)
                     {
-                        items.Add(new ResticPlanItem(
-                            message.Value.GetProperty("action").GetString()!,
-                            message.Value.GetProperty("item").GetString()!,
-                            message.Value.GetProperty("data_size").GetInt64()));
+                        items.Add(item);
                     }
+
+                    onItem?.Invoke(item);
                 }
             },
             cancellationToken,

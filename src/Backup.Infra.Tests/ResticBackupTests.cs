@@ -30,6 +30,19 @@ public sealed class ResticBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task Plan_tells_each_item_as_restic_says_it()
+    {
+        _fx.Write("a.txt", "hello");
+        _fx.Write("sub/b.txt", "world!");
+        await _fx.Client.InitAsync(_fx.Repository, Ct);
+        List<ResticPlanItem> told = [];
+
+        ResticBackupPlan plan = await _fx.Client.PlanBackupAsync(_fx.Repository, _fx.Source, Ct, told.Add);
+
+        Assert.Equal(plan.Items.Select(i => i.Path).Order(), told.Select(i => i.Path).Order());
+    }
+
+    [Fact]
     public async Task Backup_is_incremental()
     {
         _fx.Write("a.txt", "hello");

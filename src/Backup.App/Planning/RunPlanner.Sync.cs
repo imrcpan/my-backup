@@ -40,9 +40,9 @@ public sealed partial class RunPlanner
         {
             await PlanStepAsync(run, step, _ => kind switch
             {
-                SyncKind.ResticBackup => PlanResticBackupAsync(snapshot, selection.Source, target, step, cancellationToken),
+                SyncKind.ResticBackup => PlanResticBackupAsync(snapshot, selection.Source, target, step, new LiveLines(run, step, sink), cancellationToken),
                 SyncKind.ResticCopy => PlanResticCopyAsync(snapshot, selection.Source, target, step, cancellationToken),
-                SyncKind.FileSync => PlanFileSyncAsync(snapshot, selection.Source, target, step, cancellationToken),
+                SyncKind.FileSync => PlanFileSyncAsync(snapshot, selection.Source, target, step, new LiveLines(run, step, sink), cancellationToken),
                 _ => PlanRestoreToDirectoryAsync(snapshot, selection.Source, target, step, cancellationToken),
             }, sink);
         }
@@ -50,7 +50,7 @@ public sealed partial class RunPlanner
         return Ready(run, sink);
     }
 
-    private async Task PlanResticBackupAsync(Snapshot snapshot, StorageObject source, StorageObject target, RunStep step, CancellationToken cancellationToken)
+    private async Task PlanResticBackupAsync(Snapshot snapshot, StorageObject source, StorageObject target, RunStep step, LiveLines live, CancellationToken cancellationToken)
     {
         ResolvedLocation from = Resolve(snapshot, source, forWrite: false);
         ResolvedLocation to = Resolve(snapshot, target, forWrite: true);
@@ -65,7 +65,7 @@ public sealed partial class RunPlanner
         ResticRepository repository = Repository(to);
         if (await restic.ExistsAsync(repository, cancellationToken))
         {
-            ResticBackupPlan plan = await restic.PlanBackupAsync(repository, directory, cancellationToken);
+            ResticBackupPlan plan = await restic.PlanBackupAsync(repository, directory, cancellationToken, item => live.Add(item.Action, item.Path, item.Size));
             step.ToAdd = plan.FilesNew;
             step.ToChange = plan.FilesChanged;
             step.Bytes = plan.BytesToUpload;
@@ -86,7 +86,7 @@ public sealed partial class RunPlanner
         }
 
         // A big source takes a while to count; it does not hold a thread of the server, and it stops if the request is dropped.
-        DirectoryScan scan = await Task.Run(() => DirectoryScanner.Scan(directory, MaxLines, cancellationToken), cancellationToken);
+        DirectoryScan scan = await Task.Run(() => DirectoryScanner.Scan(directory, MaxLines, cancellationToken, (path, size) => live.Add("new", path, size)), cancellationToken);
         step.Notes.Add("creates_repository");
         step.ToAdd = scan.Files;
         step.Bytes = scan.Bytes;
@@ -125,7 +125,7 @@ public sealed partial class RunPlanner
         step.Lines.Add(new PlanLine { Action = "copy", Path = $"{latest.ShortId} ({latest.Time:yyyy-MM-dd HH:mm})", Size = bytes });
     }
 
-    private async Task PlanFileSyncAsync(Snapshot snapshot, StorageObject source, StorageObject target, RunStep step, CancellationToken cancellationToken)
+    private async Task PlanFileSyncAsync(Snapshot snapshot, StorageObject source, StorageObject target, RunStep step, LiveLines live, CancellationToken cancellationToken)
     {
         ResolvedLocation from = Resolve(snapshot, source, forWrite: false);
         ResolvedLocation to = Resolve(snapshot, target, forWrite: true);
@@ -136,7 +136,7 @@ public sealed partial class RunPlanner
             throw new DomainException("sync_overlap", "The target and the source lie inside each other.");
         }
 
-        RcloneSyncPlan plan = await rclone.PlanSyncAsync(from.RcloneSpec, to.RcloneSpec, cancellationToken);
+        RcloneSyncPlan plan = await rclone.PlanSyncAsync(from.RcloneSpec, to.RcloneSpec, cancellationToken, item => live.Add(item.Action, item.Path, item.Size));
         step.ToAdd = plan.CopyCount;
         step.ToDelete = plan.DeleteCount;
         step.Bytes = plan.BytesToCopy;

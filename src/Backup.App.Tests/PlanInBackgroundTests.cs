@@ -27,6 +27,35 @@ public sealed class PlanInBackgroundTests : IDisposable
         _fx.Service.PlanAsync((sink, ct) => _fx.PlanMaker.PlanSyncAsync(_fx.Planner.GroupId, _source.Id, [_repo.Id], ct, sink));
 
     [Fact]
+    public async Task What_the_tool_has_found_is_shown_before_the_step_is_done()
+    {
+        TaskCompletionSource inside = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _restic.OnPlanBackup = async ct =>
+        {
+            inside.SetResult();
+            await release.Task.WaitAsync(ct);
+        };
+
+        Run started = await Plan();
+        await inside.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        RunStep step = Assert.Single(_fx.Runs.Find(started.Id)!.Steps);
+        Assert.Equal(StepState.Planning, step.State);
+        Assert.Equal(2, step.ToAdd);
+        Assert.Equal(12, step.Bytes);
+        Assert.Equal(["a.txt", "b.txt"], step.Lines.Select(l => Path.GetFileName(l.Path)));
+
+        release.SetResult();
+        await _fx.Service.WaitForPlanAsync(started.Id);
+
+        // The final list replaces the live one; the file is not shown twice.
+        RunStep done = Assert.Single(_fx.Runs.Find(started.Id)!.Steps);
+        Assert.Equal(1, done.ToAdd);
+        Assert.Single(done.Lines);
+    }
+
+    [Fact]
     public async Task The_run_is_returned_while_planning_with_its_steps_and_is_planned_when_the_plan_is_made()
     {
         TaskCompletionSource inside = new(TaskCreationOptions.RunContinuationsAsynchronously);

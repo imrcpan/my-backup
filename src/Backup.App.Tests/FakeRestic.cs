@@ -45,10 +45,14 @@ public sealed class FakeRestic : IResticClient
     /// <summary>Awaited by a plan of a backup before it answers, so that a test can hold the plan while it looks at it.</summary>
     public Func<CancellationToken, Task>? OnPlanBackup { get; set; }
 
-    public async Task<ResticBackupPlan> PlanBackupAsync(ResticRepository repository, string sourceDirectory, CancellationToken cancellationToken = default)
+    public async Task<ResticBackupPlan> PlanBackupAsync(ResticRepository repository, string sourceDirectory, CancellationToken cancellationToken = default, Action<ResticPlanItem>? onItem = null)
     {
+        onItem?.Invoke(new ResticPlanItem("new", sourceDirectory + "/a.txt", 5));
         if (OnPlanBackup != null)
         {
+            // The service tells of a change at most every 250 ms, so the second item, after a pause, is the one that shows.
+            await Task.Delay(300, cancellationToken);
+            onItem?.Invoke(new ResticPlanItem("new", sourceDirectory + "/b.txt", 7));
             await OnPlanBackup(cancellationToken);
         }
 
