@@ -15,7 +15,6 @@ import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { useNotify } from '@/lib/notify'
-import { PlanningStatus, usePlanAbort } from '@/lib/planning'
 
 function stamp(): string {
   return new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
@@ -41,7 +40,6 @@ export function RestoreDialog({
   const { t } = useI18n()
   const notify = useNotify()
   const navigate = useNavigate()
-  const planning = usePlanAbort()
   const system = useQuery({ queryKey: ['system'], queryFn: api.system })
   const [target, setTarget] = useState('')
 
@@ -50,15 +48,7 @@ export function RestoreDialog({
   }, [open, system.data?.home])
 
   const plan = useMutation({
-    mutationFn: () =>
-      api.runs.planRestore(
-        groupId,
-        objectId,
-        snapshotId,
-        target,
-        paths.length > 0 ? paths : undefined,
-        planning.next(),
-      ),
+    mutationFn: () => api.runs.planRestore(groupId, objectId, snapshotId, target, paths.length > 0 ? paths : undefined),
     onSuccess: (run) => {
       onOpenChange(false)
       void navigate(`/runs/${run.id}`)
@@ -67,13 +57,7 @@ export function RestoreDialog({
   })
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) planning.abort()
-        onOpenChange(next)
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('restore.title')}</DialogTitle>
@@ -95,7 +79,6 @@ export function RestoreDialog({
             <FieldDescription>{t('restore.target.hint')}</FieldDescription>
           </Field>
         </div>
-        {plan.isPending && <PlanningStatus onStop={planning.abort} />}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}

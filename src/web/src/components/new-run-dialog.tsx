@@ -17,7 +17,6 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { useNotify } from '@/lib/notify'
-import { PlanningStatus, usePlanAbort } from '@/lib/planning'
 import type { Device, Group, StorageObject } from '@/lib/types'
 
 /**
@@ -38,7 +37,6 @@ export function NewRunDialog({
   const { t } = useI18n()
   const notify = useNotify()
   const navigate = useNavigate()
-  const planning = usePlanAbort()
   const [source, setSource] = useState('')
   const [targets, setTargets] = useState<string[]>([])
 
@@ -56,7 +54,7 @@ export function NewRunDialog({
   }
 
   const plan = useMutation({
-    mutationFn: () => api.runs.planSync(group!.id, source, targets, planning.next()),
+    mutationFn: () => api.runs.planSync(group!.id, source, targets),
     onSuccess: (run) => {
       onOpenChange(false)
       void navigate(`/runs/${run.id}`)
@@ -85,13 +83,7 @@ export function NewRunDialog({
   const allChosen = others.length > 0 && others.every((item) => targets.includes(item.id))
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) planning.abort()
-        onOpenChange(next)
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('newrun.title')}</DialogTitle>
@@ -145,11 +137,7 @@ export function NewRunDialog({
             </div>
           </FieldSet>
         </FieldGroup>
-        {plan.isPending ? (
-          <PlanningStatus onStop={planning.abort} />
-        ) : (
-          <p className="text-xs text-muted-foreground">{t('newrun.nothing')}</p>
-        )}
+        <p className="text-xs text-muted-foreground">{t('newrun.nothing')}</p>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}

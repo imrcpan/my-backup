@@ -27,7 +27,6 @@ import { api } from '@/lib/api'
 import { describeRetention, formatBytes, formatTime } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
 import { useNotify } from '@/lib/notify'
-import { PlanningStatus, usePlanAbort } from '@/lib/planning'
 
 /** The snapshots of one repository, and what can be done with them. Every change goes through a plan. */
 export function RepositoryPage() {
@@ -81,20 +80,19 @@ export function RepositoryPage() {
     setPicked([])
   }
 
-  const planning = usePlanAbort()
   const planned = {
     onSuccess: (run: { id: string }) => void navigate(`/runs/${run.id}`),
     onError: notify.error,
   }
   const forgetSelected = useMutation({
-    mutationFn: () => api.runs.planForget(groupId, objectId, selected, pruneAfter, planning.next()),
+    mutationFn: () => api.runs.planForget(groupId, objectId, selected, pruneAfter),
     ...planned,
   })
   const forgetByPolicy = useMutation({
-    mutationFn: () => api.runs.planForget(groupId, objectId, undefined, pruneAfter, planning.next()),
+    mutationFn: () => api.runs.planForget(groupId, objectId, undefined, pruneAfter),
     ...planned,
   })
-  const prune = useMutation({ mutationFn: () => api.runs.planPrune(groupId, objectId, planning.next()), ...planned })
+  const prune = useMutation({ mutationFn: () => api.runs.planPrune(groupId, objectId), ...planned })
 
   const segments = path.split('/').filter(Boolean)
   const policy = describeRetention(object?.retention, t)
@@ -116,9 +114,6 @@ export function RepositoryPage() {
         <div className="mx-auto flex max-w-5xl flex-col gap-4">
           <Card size="sm">
             <CardContent className="flex flex-col gap-3">
-              {(forgetSelected.isPending || forgetByPolicy.isPending || prune.isPending) && (
-                <PlanningStatus onStop={planning.abort} />
-              )}
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="sm" onClick={() => setRetention(true)}>
                   <CalendarClockIcon />
