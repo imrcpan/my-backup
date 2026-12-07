@@ -253,6 +253,7 @@ export const en = {
   'run.kind.Forget': 'Remove snapshots',
   'run.kind.Prune': 'Clean up the repository',
   'run.kind.Check': 'Integrity check',
+  'run.state.Planning': 'Making the plan',
   'run.state.Planned': 'Waiting for your confirmation',
   'run.state.Running': 'Running',
   'run.state.Succeeded': 'Succeeded',
@@ -260,6 +261,8 @@ export const en = {
   'run.state.Cancelled': 'Cancelled',
   'run.state.Interrupted': 'Interrupted',
   'run.state.Discarded': 'Discarded',
+  'step.state.Planning': 'Looking…',
+  'step.state.Waiting': 'Waiting',
   'step.state.Pending': 'Pending',
   'step.state.Blocked': 'Cannot be done',
   'step.state.UpToDate': 'Up to date',
@@ -295,6 +298,10 @@ export const en = {
   'run.discard': 'Discard the plan',
   'run.start': 'Start',
   'run.cancel': 'Cancel the run',
+  'planning.working': 'Making the plan… {seconds} s',
+  'planning.hint':
+    'What is found is shown as it comes. A big folder or a slow disk or network can take minutes. You can stop it; nothing is changed.',
+  'planning.cancel': 'Stop planning',
   'run.start.title': 'Start this run?',
   'run.start.body':
     'The steps of the plan will be carried out as they are shown. The source is never changed or deleted.',

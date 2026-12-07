@@ -7,7 +7,8 @@ snapshots, and [rclone](https://rclone.org) reaches Google Drive and WebDAV serv
 
 Nothing runs by itself. Every action starts as a **plan** that shows what
 would change, like a diff, and happens only after a second, explicit
-confirmation.
+confirmation. A plan is made in the background: its page shows what has been
+found so far, as it is found, and the plan can be stopped there.
 
 ## Concepts
 

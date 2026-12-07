@@ -63,11 +63,21 @@ export type StorageObjectInput = {
 export type Group = { id: string; name: string; objects: StorageObject[] }
 
 export type RunKind = 'Sync' | 'Restore' | 'Forget' | 'Prune' | 'Check'
-export type RunState = 'Planned' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled' | 'Interrupted' | 'Discarded'
+export type RunState =
+  'Planning' | 'Planned' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled' | 'Interrupted' | 'Discarded'
 export type StepKind =
   'ResticBackup' | 'ResticCopy' | 'FileSync' | 'RestoreToDirectory' | 'Restore' | 'Forget' | 'Prune' | 'Check'
 export type StepState =
-  'Pending' | 'Blocked' | 'UpToDate' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled' | 'Skipped' | 'Interrupted'
+  | 'Planning'
+  | 'Pending'
+  | 'Blocked'
+  | 'UpToDate'
+  | 'Running'
+  | 'Succeeded'
+  | 'Failed'
+  | 'Cancelled'
+  | 'Skipped'
+  | 'Interrupted'
 export type CheckDepth = 'Structure' | 'Subset' | 'Full'
 
 export type PlanLine = { action: string; path: string; size: number }

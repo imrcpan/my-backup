@@ -58,10 +58,11 @@ function groupOf(line: PlanLine): Group {
 }
 
 /** The lines in the order they come (the server puts what is deleted first), with a heading where the kind changes. */
-function Lines({ lines }: { lines: PlanLine[] }) {
+function Lines({ lines, live }: { lines: PlanLine[]; live: boolean }) {
   const { t } = useI18n()
   const kinds = new Set(lines.map(groupOf))
-  const headings = kinds.size > 1 || kinds.has('delete') || kinds.has('remove')
+  // While the lines still come in the order the tool says them, the kinds are mixed and headings would only jump about.
+  const headings = !live && (kinds.size > 1 || kinds.has('delete') || kinds.has('remove'))
   let previous: Group | undefined
   return (
     <>
@@ -89,7 +90,17 @@ function Lines({ lines }: { lines: PlanLine[] }) {
   )
 }
 
-function StepCard({ runId, step, target }: { runId: string; step: RunStep; target: string }) {
+function StepCard({
+  runId,
+  step,
+  target,
+  planning,
+}: {
+  runId: string
+  step: RunStep
+  target: string
+  planning: boolean
+}) {
   const { t } = useI18n()
   const notify = useNotify()
   const removes = step.kind === 'Forget'
@@ -99,7 +110,7 @@ function StepCard({ runId, step, target }: { runId: string; step: RunStep; targe
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           {t(`step.kind.${step.kind}` as MessageKey)}
-          <StepStateBadge state={step.state} />
+          <StepStateBadge state={planning && step.state === 'Pending' ? 'Waiting' : step.state} />
         </CardTitle>
         <CardDescription className="font-mono break-all">{target}</CardDescription>
         {step.hasDiff && step.lines.length > 0 && (
@@ -166,7 +177,7 @@ function StepCard({ runId, step, target }: { runId: string; step: RunStep; targe
           <div className="flex flex-col gap-2">
             <ScrollArea className="max-h-72 rounded-md border bg-muted/30">
               <div className="max-h-72 py-1">
-                <Lines lines={step.lines} />
+                <Lines lines={step.lines} live={step.state === 'Planning'} />
                 {step.linesTruncated && (
                   <p className="px-3 py-1 text-xs text-muted-foreground">
                     {t('step.diff.hint', { count: step.lines.length })}
@@ -189,7 +200,13 @@ export function RunPlan({ run, label }: { run: Run; label: (objectId: string) =>
   return (
     <div className="flex flex-col gap-3">
       {run.steps.map((step) => (
-        <StepCard key={step.id} runId={run.id} step={step} target={label(step.targetObjectId)} />
+        <StepCard
+          key={step.id}
+          runId={run.id}
+          step={step}
+          target={label(step.targetObjectId)}
+          planning={run.state === 'Planning'}
+        />
       ))}
     </div>
   )

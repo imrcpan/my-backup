@@ -1,6 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangleIcon, ArrowLeftIcon, PlayIcon, RefreshCwIcon, SquareIcon, Trash2Icon } from 'lucide-react'
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  Loader2Icon,
+  PlayIcon,
+  RefreshCwIcon,
+  SquareIcon,
+  Trash2Icon,
+} from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Page } from '@/components/page'
 import { RunPlan } from '@/components/run-plan'
@@ -28,6 +36,17 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useObjectLabels } from '@/lib/labels'
 import { useNotify } from '@/lib/notify'
 
+/** The whole seconds since a time, counted every second; 0 while there is none. */
+function useSecondsSince(since: string | undefined) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (since == null) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [since])
+  return since == null ? 0 : Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000))
+}
+
 /**
  * One run, at every stage: the plan that waits for a confirmation, the progress of the run
  * with a way to cancel it, and the result with its log.
@@ -46,13 +65,17 @@ export function RunPage() {
   const run = useQuery({
     queryKey: ['run', id],
     queryFn: () => api.runs.get(id),
-    refetchInterval: (query) => (query.state.data?.state === 'Running' ? 1000 : false),
+    // A plan that is being made is read often, so that what is found shows as it comes.
+    refetchInterval: (query) => {
+      const state = query.state.data?.state
+      return state === 'Planning' ? 500 : state === 'Running' ? 1000 : false
+    },
   })
   const log = useQuery({
     queryKey: ['run-log', id],
     queryFn: () => api.runs.log(id),
     refetchInterval: run.data?.state === 'Running' ? 2000 : false,
-    enabled: run.data != null && run.data.state !== 'Planned' && run.data.state !== 'Discarded',
+    enabled: run.data != null && !['Planning', 'Planned', 'Discarded'].includes(run.data.state),
   })
 
   const refresh = async () => {
@@ -108,6 +131,7 @@ export function RunPage() {
   })
 
   const data = run.data
+  const seconds = useSecondsSince(data?.state === 'Planning' ? data.createdAt : undefined)
   const blocked = data?.steps.some((step) => step.state === 'Blocked') ?? false
   const label = (objectId: string) => labelOf(data?.groupId ?? '', objectId)
 
@@ -189,6 +213,22 @@ export function RunPage() {
             </>
           )}
 
+          {data.state === 'Planning' && (
+            <div className="flex flex-col gap-2 rounded-md border bg-muted/30 p-3 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2">
+                  <Loader2Icon className="size-4 animate-spin" />
+                  {t('planning.working', { seconds })}
+                </span>
+                <Button size="xs" variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+                  <SquareIcon />
+                  {t('planning.cancel')}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">{t('planning.hint')}</p>
+            </div>
+          )}
+
           {data.state === 'Running' && (
             <div>
               <Button variant="outline" onClick={() => setCancelling(true)}>
@@ -200,7 +240,7 @@ export function RunPage() {
 
           <RunPlan run={data} label={label} />
 
-          {data.state !== 'Planned' && data.state !== 'Discarded' && (
+          {!['Planning', 'Planned', 'Discarded'].includes(data.state) && (
             <Card size="sm">
               <CardHeader>
                 <CardTitle>{t('run.log')}</CardTitle>
