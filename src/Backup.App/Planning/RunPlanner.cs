@@ -68,7 +68,7 @@ public sealed partial class RunPlanner(
         GroupName = snapshot.Group.Name,
         SourceObjectId = sourceObjectId,
         Fingerprint = Fingerprint.Of(involved, snapshot.Devices),
-        State = RunState.Planned,
+        State = RunState.Planning,
         CreatedAt = time.GetUtcNow(),
     };
 
@@ -80,10 +80,14 @@ public sealed partial class RunPlanner(
         State = StepState.Pending,
     };
 
-    /// <summary>Runs the planning of one step; a refusal or a tool error does not stop the plan, it blocks that step.</summary>
-    private static async Task<RunStep> GuardAsync(StepKind kind, string targetObjectId, Func<RunStep, Task> plan)
+    /// <summary>
+    /// Makes the plan of one step; a refusal or a tool error does not stop the plan, it blocks that step. The sink is told
+    /// when the step starts and when it ends.
+    /// </summary>
+    private static async Task PlanStepAsync(Run run, RunStep step, Func<RunStep, Task> plan, IPlanSink? sink)
     {
-        RunStep step = NewStep(kind, targetObjectId);
+        step.State = StepState.Planning;
+        sink?.Publish(run, true);
         try
         {
             await plan(step);
@@ -97,7 +101,29 @@ public sealed partial class RunPlanner(
             Block(step, error.Code, error.Message);
         }
 
-        return step;
+        if (step.State == StepState.Planning)
+        {
+            step.State = StepState.Pending;
+        }
+
+        sink?.Publish(run, true);
+    }
+
+    /// <summary>The plan of a run with one step, which is made now.</summary>
+    private static async Task<Run> PlanOneAsync(Run run, StepKind kind, string targetObjectId, Func<RunStep, Task> plan, IPlanSink? sink)
+    {
+        RunStep step = NewStep(kind, targetObjectId);
+        run.Steps.Add(step);
+        sink?.Publish(run, true);
+        await PlanStepAsync(run, step, plan, sink);
+        return Ready(run, sink);
+    }
+
+    private static Run Ready(Run run, IPlanSink? sink)
+    {
+        run.State = RunState.Planned;
+        sink?.Publish(run, true);
+        return run;
     }
 
     private static void Block(RunStep step, string code, string message)

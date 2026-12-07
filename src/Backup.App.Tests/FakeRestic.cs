@@ -42,9 +42,19 @@ public sealed class FakeRestic : IResticClient
 
     public Task<bool> ExistsAsync(ResticRepository repository, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
-    public Task<ResticBackupPlan> PlanBackupAsync(ResticRepository repository, string sourceDirectory, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ResticBackupPlan(
-            1, 0, 0, 5, 5, [new ResticPlanItem("new", sourceDirectory + "/a.txt", 5)], false, [new ResticPlanItem("new", sourceDirectory + "/a.txt", 5)], false));
+    /// <summary>Awaited by a plan of a backup before it answers, so that a test can hold the plan while it looks at it.</summary>
+    public Func<CancellationToken, Task>? OnPlanBackup { get; set; }
+
+    public async Task<ResticBackupPlan> PlanBackupAsync(ResticRepository repository, string sourceDirectory, CancellationToken cancellationToken = default)
+    {
+        if (OnPlanBackup != null)
+        {
+            await OnPlanBackup(cancellationToken);
+        }
+
+        return new ResticBackupPlan(
+            1, 0, 0, 5, 5, [new ResticPlanItem("new", sourceDirectory + "/a.txt", 5)], false, [new ResticPlanItem("new", sourceDirectory + "/a.txt", 5)], false);
+    }
 
     public Task<ResticBackupSummary> BackupAsync(ResticRepository repository, string sourceDirectory, Action<ResticBackupProgress>? onProgress = null, CancellationToken cancellationToken = default)
     {

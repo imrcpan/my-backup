@@ -27,21 +27,22 @@ public static class RunEndpoints
     {
         RouteGroupBuilder api = app.MapGroup("/api/runs");
 
-        // Planning only reads and tries; the plan is kept and waits for the user to start it.
-        api.MapPost("/sync", async (SyncRunRequest request, RunPlanner planner, RunService service, CancellationToken cancellationToken) =>
-            service.Register(await planner.PlanSyncAsync(request.GroupId ?? "", request.SourceObjectId, request.TargetObjectIds, cancellationToken)));
+        // Planning only reads and tries. It goes on in the background and the answer is the run, which shows what is found as it
+        // is found; when the plan is whole it waits for the user to start it.
+        api.MapPost("/sync", async (SyncRunRequest request, RunPlanner planner, RunService service) =>
+            await service.PlanAsync((sink, cancellationToken) => planner.PlanSyncAsync(request.GroupId ?? "", request.SourceObjectId, request.TargetObjectIds, cancellationToken, sink)));
 
-        api.MapPost("/restore", async (RestoreRunRequest request, RunPlanner planner, RunService service, CancellationToken cancellationToken) =>
-            service.Register(await planner.PlanRestoreAsync(request.GroupId ?? "", request.ObjectId ?? "", request.SnapshotId, request.TargetDirectory, request.Paths, cancellationToken)));
+        api.MapPost("/restore", async (RestoreRunRequest request, RunPlanner planner, RunService service) =>
+            await service.PlanAsync((sink, cancellationToken) => planner.PlanRestoreAsync(request.GroupId ?? "", request.ObjectId ?? "", request.SnapshotId, request.TargetDirectory, request.Paths, cancellationToken, sink)));
 
-        api.MapPost("/forget", async (ForgetRunRequest request, RunPlanner planner, RunService service, CancellationToken cancellationToken) =>
-            service.Register(await planner.PlanForgetAsync(request.GroupId ?? "", request.ObjectId ?? "", request.SnapshotIds, request.Prune, cancellationToken)));
+        api.MapPost("/forget", async (ForgetRunRequest request, RunPlanner planner, RunService service) =>
+            await service.PlanAsync((sink, cancellationToken) => planner.PlanForgetAsync(request.GroupId ?? "", request.ObjectId ?? "", request.SnapshotIds, request.Prune, cancellationToken, sink)));
 
-        api.MapPost("/prune", async (ObjectRunRequest request, RunPlanner planner, RunService service, CancellationToken cancellationToken) =>
-            service.Register(await planner.PlanPruneAsync(request.GroupId ?? "", request.ObjectId ?? "", cancellationToken)));
+        api.MapPost("/prune", async (ObjectRunRequest request, RunPlanner planner, RunService service) =>
+            await service.PlanAsync((sink, cancellationToken) => planner.PlanPruneAsync(request.GroupId ?? "", request.ObjectId ?? "", cancellationToken, sink)));
 
-        api.MapPost("/check", async (CheckRunRequest request, RunPlanner planner, RunService service, CancellationToken cancellationToken) =>
-            service.Register(await planner.PlanCheckAsync(request.GroupId ?? "", request.ObjectId ?? "", request.Depth, request.SubsetPercent ?? 10, cancellationToken)));
+        api.MapPost("/check", async (CheckRunRequest request, RunPlanner planner, RunService service) =>
+            await service.PlanAsync((sink, cancellationToken) => planner.PlanCheckAsync(request.GroupId ?? "", request.ObjectId ?? "", request.Depth, request.SubsetPercent ?? 10, cancellationToken, sink)));
 
         api.MapGet("/", (RunCatalog runs) => runs.List());
 
@@ -70,9 +71,12 @@ public static class RunEndpoints
 
         api.MapPost("/{id}/start", (string id, StartRequest request, RunService service) => service.Start(id, request.AcknowledgeDestructive));
 
-        api.MapPost("/{id}/cancel", (string id, RunService service, RunCatalog runs) =>
+        api.MapPost("/{id}/cancel", async (string id, RunService service, RunCatalog runs) =>
         {
             service.Cancel(id);
+
+            // A plan stops at once; the answer shows it as discarded. A run that is going is not waited for.
+            await service.WaitForPlanAsync(id);
             return runs.Find(id);
         });
 

@@ -42,12 +42,12 @@ public sealed partial class RunPlanner
     /// <param name="targetDirectory">An absolute path of a directory that does not exist or is empty.</param>
     /// <param name="paths">What to restore; the whole snapshot if empty.</param>
     public async Task<Run> PlanRestoreAsync(
-        string groupId, string objectId, string? snapshotId, string? targetDirectory, IReadOnlyList<string>? paths, CancellationToken cancellationToken = default)
+        string groupId, string objectId, string? snapshotId, string? targetDirectory, IReadOnlyList<string>? paths, CancellationToken cancellationToken = default, IPlanSink? sink = null)
     {
         Snapshot snapshot = Take(groupId);
         StorageObject item = FindObject(snapshot, objectId);
         Run run = NewRun(RunKind.Restore, snapshot, "", [item]);
-        run.Steps.Add(await GuardAsync(StepKind.Restore, item.Id, async step =>
+        return await PlanOneAsync(run, StepKind.Restore, item.Id, async step =>
         {
             (ResolvedLocation location, ResticRepository repository) = await OpenRepositoryAsync(snapshot, item, false, cancellationToken);
             ResticSnapshot chosen = Pick(await restic.SnapshotsAsync(repository, cancellationToken), snapshotId);
@@ -74,8 +74,7 @@ public sealed partial class RunPlanner
                 AddLines(step, chosenPaths.Take(MaxLines).Select(p => new PlanLine { Action = "restore", Path = p }), chosenPaths.Count > MaxLines);
                 KeepWholeDiff(step, chosenPaths.Select(p => new PlanLine { Action = "restore", Path = p }));
             }
-        }));
-        return run;
+        }, sink);
     }
 
     /// <summary>Restic restores below the target with the full path of each file; the target must be new.</summary>
@@ -112,12 +111,12 @@ public sealed partial class RunPlanner
     /// </summary>
     /// <param name="snapshotIds">The snapshots to remove; the policy of the object decides if null.</param>
     /// <param name="pruneAfter">Also delete the data that is no longer used, as a step of its own.</param>
-    public async Task<Run> PlanForgetAsync(string groupId, string objectId, IReadOnlyList<string>? snapshotIds, bool pruneAfter, CancellationToken cancellationToken = default)
+    public async Task<Run> PlanForgetAsync(string groupId, string objectId, IReadOnlyList<string>? snapshotIds, bool pruneAfter, CancellationToken cancellationToken = default, IPlanSink? sink = null)
     {
         Snapshot snapshot = Take(groupId);
         StorageObject item = FindObject(snapshot, objectId);
         Run run = NewRun(RunKind.Forget, snapshot, "", [item]);
-        run.Steps.Add(await GuardAsync(StepKind.Forget, item.Id, async step =>
+        return await PlanOneAsync(run, StepKind.Forget, item.Id, async step =>
         {
             (_, ResticRepository repository) = await OpenRepositoryAsync(snapshot, item, true, cancellationToken);
             ResticForgetPlan plan;
@@ -158,30 +157,28 @@ public sealed partial class RunPlanner
             {
                 step.Notes.Add("prunes_after");
             }
-        }));
-        return run;
+        }, sink);
     }
 
     /// <summary>Deletes the data that no snapshot uses. It cannot be undone, and it needs its own confirmation.</summary>
-    public async Task<Run> PlanPruneAsync(string groupId, string objectId, CancellationToken cancellationToken = default)
+    public async Task<Run> PlanPruneAsync(string groupId, string objectId, CancellationToken cancellationToken = default, IPlanSink? sink = null)
     {
         Snapshot snapshot = Take(groupId);
         StorageObject item = FindObject(snapshot, objectId);
         Run run = NewRun(RunKind.Prune, snapshot, "", [item]);
-        run.Steps.Add(await GuardAsync(StepKind.Prune, item.Id, async step =>
+        return await PlanOneAsync(run, StepKind.Prune, item.Id, async step =>
         {
             await OpenRepositoryAsync(snapshot, item, true, cancellationToken);
             step.Notes.Add("irreversible");
-        }));
-        return run;
+        }, sink);
     }
 
-    public async Task<Run> PlanCheckAsync(string groupId, string objectId, CheckDepth depth, int subsetPercent, CancellationToken cancellationToken = default)
+    public async Task<Run> PlanCheckAsync(string groupId, string objectId, CheckDepth depth, int subsetPercent, CancellationToken cancellationToken = default, IPlanSink? sink = null)
     {
         Snapshot snapshot = Take(groupId);
         StorageObject item = FindObject(snapshot, objectId);
         Run run = NewRun(RunKind.Check, snapshot, "", [item]);
-        run.Steps.Add(await GuardAsync(StepKind.Check, item.Id, async step =>
+        return await PlanOneAsync(run, StepKind.Check, item.Id, async step =>
         {
             if (depth == CheckDepth.Subset && subsetPercent is < 1 or > 100)
             {
@@ -195,7 +192,6 @@ public sealed partial class RunPlanner
             {
                 step.Notes.Add(depth == CheckDepth.Full ? "reads_all_data" : "reads_some_data");
             }
-        }));
-        return run;
+        }, sink);
     }
 }

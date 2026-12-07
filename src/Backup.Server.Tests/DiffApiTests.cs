@@ -42,7 +42,7 @@ public sealed class DiffApiTests : IDisposable
     public async Task The_complete_diff_is_a_text_file_to_save_with_the_deletions_first_and_every_file_in_it()
     {
         (string group, string source, _) = await Setup(700, ["old-b.txt", "old-a.txt"]);
-        JsonElement plan = (await _api.Send("POST", "/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""")).Body;
+        JsonElement plan = (await _api.Plan("/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""")).Body;
         JsonElement step = plan.GetProperty("steps")[0];
         Assert.True(step.GetProperty("hasDiff").GetBoolean());
         Assert.Equal(500, step.GetProperty("lines").GetArrayLength());
@@ -70,12 +70,12 @@ public sealed class DiffApiTests : IDisposable
     public async Task Unknown_runs_steps_and_steps_without_a_diff_are_not_found()
     {
         (string group, string source, string target) = await Setup(1, []);
-        await _api.Send("POST", "/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""");
+        await _api.Plan("/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""");
         // After that run copies its file, a second plan has nothing to do and so no diff.
         File.Copy(Path.Combine(_api.Root, "src", "f0000.txt"), Path.Combine(target, "f0000.txt"));
-        JsonElement second = (await _api.Send("POST", "/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""")).Body;
+        JsonElement second = (await _api.Plan("/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""")).Body;
         File.SetLastWriteTimeUtc(Path.Combine(target, "f0000.txt"), File.GetLastWriteTimeUtc(Path.Combine(_api.Root, "src", "f0000.txt")));
-        JsonElement quiet = (await _api.Send("POST", "/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""")).Body;
+        JsonElement quiet = (await _api.Plan("/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""")).Body;
         string quietStep = quiet.GetProperty("steps")[0].GetProperty("id").GetString()!;
 
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/api/runs/nope/steps/x/diff")).Status);
@@ -89,7 +89,7 @@ public sealed class DiffApiTests : IDisposable
     public async Task A_step_id_that_is_a_path_cannot_reach_other_files()
     {
         (string group, string source, _) = await Setup(1, []);
-        string run = (await _api.Send("POST", "/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""")).Body.GetProperty("id").GetString()!;
+        string run = (await _api.Plan("/api/runs/sync", $$"""{"groupId":"{{group}}","sourceObjectId":"{{source}}"}""")).Body.GetProperty("id").GetString()!;
 
         Assert.Equal(HttpStatusCode.NotFound, (await Get($"/api/runs/{run}/steps/..%2F..%2Fstate/diff")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await Get($"/api/runs/..%2Fx/steps/y/diff")).Status);

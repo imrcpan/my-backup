@@ -27,6 +27,7 @@ public sealed partial class RunService(
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, (CancellationTokenSource Cancel, Task Done)> _active = [];
+    private readonly Dictionary<string, (CancellationTokenSource Cancel, Task Done)> _planning = [];
 
     /// <summary>The folders that restores are writing into right now, so that what a stopped restore wrote can be removed.</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, RestoreOutput> _restoreOutputs = new();
@@ -39,6 +40,15 @@ public sealed partial class RunService(
     /// handed over, is written to a file for the user to download; the plan itself carries only the start of it.
     /// </summary>
     public Run Register(Run plan)
+    {
+        WriteDiffs(plan);
+        runs.Add(plan);
+        diffs.Keep(runs.Ids());
+        return runs.Find(plan.Id)!;
+    }
+
+    /// <summary>Writes the whole list of each step to its file, and drops it from the step.</summary>
+    private void WriteDiffs(Run plan)
     {
         foreach (RunStep step in plan.Steps.Where(s => s.CompleteDiff is { Count: > 0 }))
         {
@@ -60,10 +70,6 @@ public sealed partial class RunService(
                 step.CompleteDiff = null;
             }
         }
-
-        runs.Add(plan);
-        diffs.Keep(runs.Ids());
-        return runs.Find(plan.Id)!;
     }
 
     /// <summary>Completes when the run is over; at once if it is not going. The state of the run is final by then.</summary>
@@ -72,6 +78,15 @@ public sealed partial class RunService(
         lock (_gate)
         {
             return _active.TryGetValue(runId, out (CancellationTokenSource Cancel, Task Done) active) ? active.Done : Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Completes when the plan that is being made is over (made, stopped or failed); at once if there is none.</summary>
+    public Task WaitForPlanAsync(string runId)
+    {
+        lock (_gate)
+        {
+            return _planning.TryGetValue(runId, out (CancellationTokenSource Cancel, Task Done) planning) ? planning.Done : Task.CompletedTask;
         }
     }
 
@@ -103,11 +118,20 @@ public sealed partial class RunService(
         }
     }
 
-    /// <summary>Asks a run that is going to stop. The program it runs is killed; the run ends as cancelled.</summary>
+    /// <summary>
+    /// Asks a run that is going to stop. The program it runs is killed; the run ends as cancelled. A plan that is being
+    /// made is stopped the same way and ends as discarded.
+    /// </summary>
     public void Cancel(string runId)
     {
         lock (_gate)
         {
+            if (_planning.TryGetValue(runId, out (CancellationTokenSource Cancel, Task Done) planning))
+            {
+                planning.Cancel.Cancel();
+                return;
+            }
+
             if (!_active.TryGetValue(runId, out (CancellationTokenSource Cancel, Task Done) active))
             {
                 throw new DomainException("run_not_running", "This run is not going.");
@@ -135,12 +159,12 @@ public sealed partial class RunService(
         Task[] tasks;
         lock (_gate)
         {
-            foreach ((CancellationTokenSource cancel, _) in _active.Values)
+            foreach ((CancellationTokenSource cancel, _) in _active.Values.Concat(_planning.Values))
             {
                 cancel.Cancel();
             }
 
-            tasks = [.. _active.Values.Select(a => a.Done)];
+            tasks = [.. _active.Values.Concat(_planning.Values).Select(a => a.Done)];
         }
 
         await Task.WhenAll(tasks);

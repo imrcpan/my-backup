@@ -112,6 +112,20 @@ public class RunTests
     }
 
     [Fact]
+    public void After_a_restart_a_plan_that_was_being_made_is_discarded_with_the_reason()
+    {
+        Run making = Planned(at: Now);
+        making.State = RunState.Planning;
+        RunCatalog catalog = new(new MemoryRunStore([making]), Now.AddMinutes(1));
+
+        Run back = catalog.Find(making.Id)!;
+        Assert.Equal(RunState.Discarded, back.State);
+        Assert.Equal(Now.AddMinutes(1), back.FinishedAt);
+        Assert.Contains("stopped while this plan was being made", back.ErrorMessage);
+        Assert.Equal("run_not_planned", CodeOf(() => back.EnsureCanStart(Now.AddMinutes(1), true)));
+    }
+
+    [Fact]
     public void After_a_restart_old_plans_are_discarded_and_new_ones_stay()
     {
         Run old = Planned(at: Now);

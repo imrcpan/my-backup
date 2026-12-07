@@ -33,7 +33,7 @@ public sealed class RunApiTests : IDisposable
     }
 
     private async Task<JsonElement> PlanSync(string? targets = null) =>
-        (await _api.Send("POST", "/api/runs/sync", $$"""{"groupId":"{{_group}}","sourceObjectId":"{{_source}}"{{(targets == null ? "" : ",\"targetObjectIds\":" + targets)}}}""")).Body;
+        (await _api.Plan("/api/runs/sync", $$"""{"groupId":"{{_group}}","sourceObjectId":"{{_source}}"{{(targets == null ? "" : ",\"targetObjectIds\":" + targets)}}}""")).Body;
 
     [Fact]
     public async Task A_new_run_is_a_plan_that_changes_nothing_until_it_is_started()
@@ -106,12 +106,12 @@ public sealed class RunApiTests : IDisposable
         JsonElement some = await PlanSync($"[\"{c}\"]");
         Assert.Equal([c], some.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("targetObjectId").GetString()));
 
-        (HttpStatusCode none, JsonElement body) = await _api.Send("POST", "/api/runs/sync", $$"""{"groupId":"{{_group}}","sourceObjectId":"{{_source}}","targetObjectIds":[]}""");
+        (HttpStatusCode none, JsonElement body) = await _api.Plan("/api/runs/sync", $$"""{"groupId":"{{_group}}","sourceObjectId":"{{_source}}","targetObjectIds":[]}""");
         Assert.Equal(HttpStatusCode.BadRequest, none);
         Assert.Equal("sync_targets_required", body.GetProperty("code").GetString());
 
-        Assert.Equal("sync_source_required", (await _api.Send("POST", "/api/runs/sync", $$"""{"groupId":"{{_group}}"}""")).Body.GetProperty("code").GetString());
-        Assert.Equal("group_not_found", (await _api.Send("POST", "/api/runs/sync", """{"groupId":"nope","sourceObjectId":"x"}""")).Body.GetProperty("code").GetString());
+        Assert.Equal("sync_source_required", (await _api.Plan("/api/runs/sync", $$"""{"groupId":"{{_group}}"}""")).Body.GetProperty("code").GetString());
+        Assert.Equal("group_not_found", (await _api.Plan("/api/runs/sync", """{"groupId":"nope","sourceObjectId":"x"}""")).Body.GetProperty("code").GetString());
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public sealed class RunApiTests : IDisposable
 
         string url = $"/api/groups/{_group}/objects/{repo}";
         await _api.Send("PUT", url + "/retention", """{"policy":{"keepLast":1}}""");
-        JsonElement plan = (await _api.Send("POST", "/api/runs/forget", $$"""{"groupId":"{{_group}}","objectId":"{{repo}}","prune":true}""")).Body;
+        JsonElement plan = (await _api.Plan("/api/runs/forget", $$"""{"groupId":"{{_group}}","objectId":"{{repo}}","prune":true}""")).Body;
         JsonElement step = plan.GetProperty("steps")[0];
         Assert.Equal(2, step.GetProperty("toDelete").GetInt64());
         Assert.True(plan.GetProperty("destructive").GetBoolean());
@@ -175,11 +175,11 @@ public sealed class RunApiTests : IDisposable
 
         string busy = Directory.CreateDirectory(Path.Combine(_api.Root, "busy")).FullName;
         File.WriteAllText(Path.Combine(busy, "mine.txt"), "x");
-        JsonElement blocked = (await _api.Send("POST", "/api/runs/restore", $$"""{"groupId":"{{_group}}","objectId":"{{repo}}","snapshotId":"{{snapshot}}","targetDirectory":"{{busy}}"}""")).Body;
+        JsonElement blocked = (await _api.Plan("/api/runs/restore", $$"""{"groupId":"{{_group}}","objectId":"{{repo}}","snapshotId":"{{snapshot}}","targetDirectory":"{{busy}}"}""")).Body;
         Assert.Equal("restore_target_not_empty", blocked.GetProperty("steps")[0].GetProperty("errorCode").GetString());
 
         string target = Path.Combine(_api.Root, "restored");
-        JsonElement plan = (await _api.Send("POST", "/api/runs/restore", $$"""{"groupId":"{{_group}}","objectId":"{{repo}}","snapshotId":"{{snapshot}}","targetDirectory":"{{target}}"}""")).Body;
+        JsonElement plan = (await _api.Plan("/api/runs/restore", $$"""{"groupId":"{{_group}}","objectId":"{{repo}}","snapshotId":"{{snapshot}}","targetDirectory":"{{target}}"}""")).Body;
         string id = plan.GetProperty("id").GetString()!;
         await _api.Send("POST", $"/api/runs/{id}/start", """{"acknowledgeDestructive":false}""");
         Assert.Equal("Succeeded", (await _api.WaitForRun(id)).GetProperty("state").GetString());
@@ -195,7 +195,7 @@ public sealed class RunApiTests : IDisposable
         await _api.Send("POST", $"/api/runs/{sync}/start", """{"acknowledgeDestructive":false}""");
         await _api.WaitForRun(sync);
 
-        string check = (await _api.Send("POST", "/api/runs/check", $$"""{"groupId":"{{_group}}","objectId":"{{repo}}","depth":"Subset","subsetPercent":50}""")).Body.GetProperty("id").GetString()!;
+        string check = (await _api.Plan("/api/runs/check", $$"""{"groupId":"{{_group}}","objectId":"{{repo}}","depth":"Subset","subsetPercent":50}""")).Body.GetProperty("id").GetString()!;
         await _api.Send("POST", $"/api/runs/{check}/start", """{"acknowledgeDestructive":false}""");
         Assert.Equal("Succeeded", (await _api.WaitForRun(check)).GetProperty("state").GetString());
 

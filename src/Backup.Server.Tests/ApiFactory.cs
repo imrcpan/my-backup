@@ -68,6 +68,30 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         return (response.StatusCode, body);
     }
 
+    /// <summary>Asks for a plan, which is made in the background, and returns it when it is made (or refused, or stopped).</summary>
+    public async Task<(HttpStatusCode Status, JsonElement Body)> Plan(string url, string json)
+    {
+        (HttpStatusCode status, JsonElement body) = await Send("POST", url, json);
+        if (status != HttpStatusCode.OK || body.GetProperty("state").GetString() != "Planning")
+        {
+            return (status, body);
+        }
+
+        string id = body.GetProperty("id").GetString()!;
+        for (int i = 0; i < 600; i++)
+        {
+            (_, JsonElement run) = await Send("GET", $"/api/runs/{id}");
+            if (run.GetProperty("state").GetString() != "Planning")
+            {
+                return (status, run);
+            }
+
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        throw new TimeoutException("The plan was not made.");
+    }
+
     /// <summary>Waits until the run is over and returns it.</summary>
     public async Task<JsonElement> WaitForRun(string id)
     {

@@ -42,6 +42,13 @@ public sealed class RunCatalog
 
                 changed = true;
             }
+            else if (run.State == RunState.Planning)
+            {
+                run.State = RunState.Discarded;
+                run.FinishedAt = now;
+                run.ErrorMessage = "The application stopped while this plan was being made.";
+                changed = true;
+            }
             else if (run.State == RunState.Planned && now - run.CreatedAt > Run.PlanLifetime)
             {
                 run.State = RunState.Discarded;

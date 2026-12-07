@@ -22,6 +22,9 @@ public enum RunKind
 
 public enum RunState
 {
+    /// <summary>Being planned. Planning only reads and tries; nothing was changed, and it can be stopped.</summary>
+    Planning,
+
     /// <summary>Shown to the user, who has not confirmed it. Nothing was changed.</summary>
     Planned,
     Running,
@@ -32,7 +35,7 @@ public enum RunState
     /// <summary>The application stopped while it was running.</summary>
     Interrupted,
 
-    /// <summary>A plan that was not confirmed in time or was replaced.</summary>
+    /// <summary>A plan that was not confirmed in time, was replaced, was stopped, or could not be made.</summary>
     Discarded,
 }
 
@@ -50,7 +53,11 @@ public enum StepKind
 
 public enum StepState
 {
+    /// <summary>Not done yet; in a plan that is ready, it is what the run will do.</summary>
     Pending,
+
+    /// <summary>The plan of this step is being made now.</summary>
+    Planning,
 
     /// <summary>Cannot be done as it stands; see <see cref="RunStep.ErrorCode"/>.</summary>
     Blocked,

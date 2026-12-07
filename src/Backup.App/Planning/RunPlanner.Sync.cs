@@ -13,32 +13,41 @@ public sealed partial class RunPlanner
     /// is a step of its own, and how it is reached depends on the encryption of both sides.
     /// </summary>
     /// <param name="targetIds">The targets; all other objects of the group if null.</param>
-    public async Task<Run> PlanSyncAsync(string groupId, string? sourceId, IReadOnlyList<string>? targetIds, CancellationToken cancellationToken = default)
+    public async Task<Run> PlanSyncAsync(string groupId, string? sourceId, IReadOnlyList<string>? targetIds, CancellationToken cancellationToken = default, IPlanSink? sink = null)
     {
         Snapshot snapshot = Take(groupId);
         SyncSelection selection = SyncRules.Select(snapshot.Group, sourceId, targetIds);
         Run run = NewRun(RunKind.Sync, snapshot, selection.Source.Id, [selection.Source, .. selection.Targets]);
 
+        // Every step is known before any is planned, so that the plan can show what is waiting.
+        List<(RunStep Step, SyncKind Kind, StorageObject Target)> work = [];
         foreach (StorageObject target in selection.Targets)
         {
             SyncKind kind = SyncRules.KindFor(selection.Source, target);
-            StepKind stepKind = kind switch
+            RunStep step = NewStep(kind switch
             {
                 SyncKind.ResticBackup => StepKind.ResticBackup,
                 SyncKind.ResticCopy => StepKind.ResticCopy,
                 SyncKind.FileSync => StepKind.FileSync,
                 _ => StepKind.RestoreToDirectory,
-            };
-            run.Steps.Add(await GuardAsync(stepKind, target.Id, step => kind switch
+            }, target.Id);
+            run.Steps.Add(step);
+            work.Add((step, kind, target));
+        }
+
+        sink?.Publish(run, true);
+        foreach ((RunStep step, SyncKind kind, StorageObject target) in work)
+        {
+            await PlanStepAsync(run, step, _ => kind switch
             {
                 SyncKind.ResticBackup => PlanResticBackupAsync(snapshot, selection.Source, target, step, cancellationToken),
                 SyncKind.ResticCopy => PlanResticCopyAsync(snapshot, selection.Source, target, step, cancellationToken),
                 SyncKind.FileSync => PlanFileSyncAsync(snapshot, selection.Source, target, step, cancellationToken),
                 _ => PlanRestoreToDirectoryAsync(snapshot, selection.Source, target, step, cancellationToken),
-            }));
+            }, sink);
         }
 
-        return run;
+        return Ready(run, sink);
     }
 
     private async Task PlanResticBackupAsync(Snapshot snapshot, StorageObject source, StorageObject target, RunStep step, CancellationToken cancellationToken)
