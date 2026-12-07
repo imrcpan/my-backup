@@ -28,15 +28,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response
   try {
     response = await fetch(url, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     })
   } catch {
+    // The caller stopped waiting; this is not a failure of the server.
+    if (signal?.aborted) throw new ApiError('aborted', 'The request was cancelled.', 0)
     throw new ApiError('network', 'The server cannot be reached.', 0)
   }
   if (response.status === 204) return undefined as T
@@ -102,15 +105,28 @@ export const api = {
     list: () => request<Run[]>('GET', '/api/runs'),
     get: (id: string) => request<Run>('GET', `/api/runs/${enc(id)}`),
     log: (id: string) => request<{ lines: string[] }>('GET', `/api/runs/${enc(id)}/log`),
-    planSync: (groupId: string, sourceObjectId: string, targetObjectIds?: string[]) =>
-      request<Run>('POST', '/api/runs/sync', { groupId, sourceObjectId, targetObjectIds }),
-    planRestore: (groupId: string, objectId: string, snapshotId: string, targetDirectory: string, paths?: string[]) =>
-      request<Run>('POST', '/api/runs/restore', { groupId, objectId, snapshotId, targetDirectory, paths }),
-    planForget: (groupId: string, objectId: string, snapshotIds: string[] | undefined, prune: boolean) =>
-      request<Run>('POST', '/api/runs/forget', { groupId, objectId, snapshotIds, prune }),
-    planPrune: (groupId: string, objectId: string) => request<Run>('POST', '/api/runs/prune', { groupId, objectId }),
-    planCheck: (groupId: string, objectId: string, depth: CheckDepth, subsetPercent?: number) =>
-      request<Run>('POST', '/api/runs/check', { groupId, objectId, depth, subsetPercent }),
+    // A plan is made while the request waits; aborting the signal stops the planning on the server.
+    planSync: (groupId: string, sourceObjectId: string, targetObjectIds?: string[], signal?: AbortSignal) =>
+      request<Run>('POST', '/api/runs/sync', { groupId, sourceObjectId, targetObjectIds }, signal),
+    planRestore: (
+      groupId: string,
+      objectId: string,
+      snapshotId: string,
+      targetDirectory: string,
+      paths?: string[],
+      signal?: AbortSignal,
+    ) => request<Run>('POST', '/api/runs/restore', { groupId, objectId, snapshotId, targetDirectory, paths }, signal),
+    planForget: (
+      groupId: string,
+      objectId: string,
+      snapshotIds: string[] | undefined,
+      prune: boolean,
+      signal?: AbortSignal,
+    ) => request<Run>('POST', '/api/runs/forget', { groupId, objectId, snapshotIds, prune }, signal),
+    planPrune: (groupId: string, objectId: string, signal?: AbortSignal) =>
+      request<Run>('POST', '/api/runs/prune', { groupId, objectId }, signal),
+    planCheck: (groupId: string, objectId: string, depth: CheckDepth, subsetPercent?: number, signal?: AbortSignal) =>
+      request<Run>('POST', '/api/runs/check', { groupId, objectId, depth, subsetPercent }, signal),
     start: (id: string, acknowledgeDestructive: boolean) =>
       request<Run>('POST', `/api/runs/${enc(id)}/start`, { acknowledgeDestructive }),
     cancel: (id: string) => request<Run>('POST', `/api/runs/${enc(id)}/cancel`),

@@ -31,7 +31,11 @@ export function useNotify() {
   return {
     describe,
     describeCode,
-    error: (error: unknown) => toast.error(describe(error)),
+    error: (error: unknown) => {
+      // A plan that the user cancelled is not an error to tell about.
+      if (error instanceof ApiError && error.code === 'aborted') return
+      toast.error(describe(error))
+    },
     success: (key: MessageKey) => toast.success(t(key)),
   }
 }

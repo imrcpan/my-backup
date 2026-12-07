@@ -27,6 +27,7 @@ import { formatTime } from '@/lib/format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useObjectLabels } from '@/lib/labels'
 import { useNotify } from '@/lib/notify'
+import { PlanningStatus, usePlanAbort } from '@/lib/planning'
 
 /**
  * One run, at every stage: the plan that waits for a confirmation, the progress of the run
@@ -42,6 +43,7 @@ export function RunPage() {
   const [confirming, setConfirming] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const planning = usePlanAbort()
 
   const run = useQuery({
     queryKey: ['run', id],
@@ -96,6 +98,7 @@ export function RunPage() {
         old.groupId,
         old.sourceObjectId,
         old.steps.map((step) => step.targetObjectId),
+        planning.next(),
       )
       await api.runs.discard(old.id).catch(() => undefined)
       return fresh
@@ -186,6 +189,7 @@ export function RunPage() {
                   {t('run.discard')}
                 </Button>
               </div>
+              {planAgain.isPending && <PlanningStatus onStop={planning.abort} />}
             </>
           )}
 

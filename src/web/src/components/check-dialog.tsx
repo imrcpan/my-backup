@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { api } from '@/lib/api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useNotify } from '@/lib/notify'
+import { PlanningStatus, usePlanAbort } from '@/lib/planning'
 import type { CheckDepth } from '@/lib/types'
 
 const depths: CheckDepth[] = ['Structure', 'Subset', 'Full']
@@ -35,6 +36,7 @@ export function CheckDialog({
   const { t } = useI18n()
   const notify = useNotify()
   const navigate = useNavigate()
+  const planning = usePlanAbort()
   const [depth, setDepth] = useState<CheckDepth>('Structure')
   const [percent, setPercent] = useState('10')
 
@@ -46,7 +48,7 @@ export function CheckDialog({
   }, [open])
 
   const plan = useMutation({
-    mutationFn: () => api.runs.planCheck(groupId, objectId, depth, Number(percent) || 10),
+    mutationFn: () => api.runs.planCheck(groupId, objectId, depth, Number(percent) || 10, planning.next()),
     onSuccess: (run) => {
       onOpenChange(false)
       void navigate(`/runs/${run.id}`)
@@ -57,7 +59,13 @@ export function CheckDialog({
   const items = depths.map((value) => ({ value, label: t(`check.depth.${value}` as MessageKey) }))
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) planning.abort()
+        onOpenChange(next)
+      }}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('check.title')}</DialogTitle>
@@ -93,6 +101,7 @@ export function CheckDialog({
             </Field>
           )}
         </FieldGroup>
+        {plan.isPending && <PlanningStatus onStop={planning.abort} />}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
