@@ -21,7 +21,7 @@ import type { Device, Group, StorageObject } from '@/lib/types'
 
 /**
  * Starts a run: one object is the newest copy, and the others (all of them by default) are brought
- * up to date from it. This only asks for a plan; the plan is shown on its own page to be confirmed.
+ * up to date from it. The user can either make a plan first, or start syncing at once.
  */
 export function NewRunDialog({
   open,
@@ -39,12 +39,14 @@ export function NewRunDialog({
   const navigate = useNavigate()
   const [source, setSource] = useState('')
   const [targets, setTargets] = useState<string[]>([])
+  const [confirmDirect, setConfirmDirect] = useState(false)
 
   useEffect(() => {
     if (!open || !group) return
     const first = group.objects[0]?.id ?? ''
     setSource(first)
     setTargets(group.objects.filter((item) => item.id !== first).map((item) => item.id))
+    setConfirmDirect(false)
   }, [open, group])
 
   const choose = (id: string) => {
@@ -60,6 +62,18 @@ export function NewRunDialog({
       void navigate(`/runs/${run.id}`)
     },
     onError: notify.error,
+  })
+
+  const direct = useMutation({
+    mutationFn: () => api.runs.directSync(group!.id, source, targets),
+    onSuccess: (run) => {
+      onOpenChange(false)
+      void navigate(`/runs/${run.id}`)
+    },
+    onError: (err) => {
+      setConfirmDirect(false)
+      notify.error(err)
+    },
   })
 
   const label = (item: StorageObject) => {
@@ -81,6 +95,28 @@ export function NewRunDialog({
 
   const others = group?.objects.filter((item) => item.id !== source) ?? []
   const allChosen = others.length > 0 && others.every((item) => targets.includes(item.id))
+  const canRun = source !== '' && targets.length > 0
+
+  if (confirmDirect) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t('newrun.direct.confirm.title')}</DialogTitle>
+            <DialogDescription>{t('newrun.direct.confirm.body')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDirect(false)} disabled={direct.isPending}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="destructive" disabled={direct.isPending} onClick={() => direct.mutate()}>
+              {t('newrun.direct.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -142,7 +178,10 @@ export function NewRunDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button disabled={plan.isPending || source === '' || targets.length === 0} onClick={() => plan.mutate()}>
+          <Button variant="outline" disabled={!canRun} onClick={() => setConfirmDirect(true)}>
+            {t('newrun.direct')}
+          </Button>
+          <Button disabled={plan.isPending || !canRun} onClick={() => plan.mutate()}>
             {plan.isPending ? t('newrun.planning') : t('newrun.plan')}
           </Button>
         </DialogFooter>

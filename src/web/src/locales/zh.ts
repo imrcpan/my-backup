@@ -230,6 +230,11 @@ export const zh: Record<keyof typeof en, string> = {
   'newrun.targets.all': '全选',
   'newrun.plan': '生成计划',
   'newrun.planning': '正在生成计划…',
+  'newrun.direct': '直接同步',
+  'newrun.direct.confirm.title': '不生成计划，直接同步？',
+  'newrun.direct.confirm.body':
+    '点击后会立即开始执行，不生成计划。最新版里没有的文件，会从同步目标里删除。执行页面会显示过程，随时可以取消。',
+  'newrun.direct.confirm': '直接同步',
   'newrun.nothing': '生成计划只会读取和试算，在你确认之前不会改动任何东西。',
   'runs.col.time': '开始时间',
   'runs.col.kind': '类型',

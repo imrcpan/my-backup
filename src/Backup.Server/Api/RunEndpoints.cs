@@ -32,6 +32,9 @@ public static class RunEndpoints
         api.MapPost("/sync", async (SyncRunRequest request, RunPlanner planner, RunService service) =>
             await service.PlanAsync((sink, cancellationToken) => planner.PlanSyncAsync(request.GroupId ?? "", request.SourceObjectId, request.TargetObjectIds, cancellationToken, sink)));
 
+        api.MapPost("/sync/direct", (SyncRunRequest request, RunService service) =>
+            service.StartDirectSync(request.GroupId ?? "", request.SourceObjectId, request.TargetObjectIds));
+
         api.MapPost("/restore", async (RestoreRunRequest request, RunPlanner planner, RunService service) =>
             await service.PlanAsync((sink, cancellationToken) => planner.PlanRestoreAsync(request.GroupId ?? "", request.ObjectId ?? "", request.SnapshotId, request.TargetDirectory, request.Paths, cancellationToken, sink)));
 

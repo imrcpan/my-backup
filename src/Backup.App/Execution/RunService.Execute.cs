@@ -11,7 +11,7 @@ namespace Backup.App.Execution;
 public sealed partial class RunService
 {
     /// <summary>The group and its devices when the run began, and the redactor for the passwords of its objects and of its WebDAV servers.</summary>
-    private sealed record Context(BackupGroup Group, IReadOnlyDictionary<string, StorageDevice> Devices, SecretRedactor Redactor, string SourceObjectId);
+    private sealed record Context(BackupGroup Group, IReadOnlyDictionary<string, StorageDevice> Devices, SecretRedactor Redactor, string SourceObjectId, bool Direct);
 
     private async Task ExecuteAsync(string runId, CancellationToken cancellationToken)
     {
@@ -118,7 +118,8 @@ public sealed partial class RunService
                 new BackupGroup { Id = group.Id, Name = group.Name, Objects = [.. group.Objects] },
                 devices.Devices.ToDictionary(d => d.Id),
                 new SecretRedactor(group.Objects.Select(o => o.Password).Concat(devices.Devices.Select(d => d.Password))),
-                run.SourceObjectId);
+                run.SourceObjectId,
+                run.Direct);
         });
     }
 
@@ -153,6 +154,23 @@ public sealed partial class RunService
         StorageDevice device = context.Devices.GetValueOrDefault(item.DeviceId)
             ?? throw new DomainException("device_not_found", "The storage device does not exist.");
         return resolver.Resolve(item, device, forWrite);
+    }
+
+    /// <summary>The newest snapshot that was made from a complete backup, for a direct sync that has no plan to fix one.</summary>
+    private async Task<string> LatestSnapshotIdAsync(ResticRepository repository, CancellationToken cancellationToken)
+    {
+        if (!await restic.ExistsAsync(repository, cancellationToken))
+        {
+            throw new DomainException("source_repository_missing", "The repository with the newest copy does not exist.");
+        }
+
+        IReadOnlyList<ResticSnapshot> snapshots = await restic.SnapshotsAsync(repository, cancellationToken);
+        if (snapshots.Count == 0)
+        {
+            throw new DomainException("source_has_no_snapshots", "The repository with the newest copy has no snapshot.");
+        }
+
+        return (snapshots.LastOrDefault(s => !s.IsIncomplete) ?? snapshots[^1]).Id;
     }
 
     private static ResticRepository Repository(ResolvedLocation location) => new(location.ResticLocation, location.Object.Password!);
@@ -220,7 +238,8 @@ public sealed partial class RunService
                         await restic.InitFromAsync(target, source, cancellationToken);
                     }
 
-                    await restic.CopyAsync(target, source, step.Arguments.SnapshotId!, Line, cancellationToken);
+                    string snapshotId = step.Arguments.SnapshotId ?? await LatestSnapshotIdAsync(source, cancellationToken);
+                    await restic.CopyAsync(target, source, snapshotId, Line, cancellationToken);
                     break;
                 }
 
@@ -229,9 +248,10 @@ public sealed partial class RunService
                     ResolvedLocation from = Resolve(context, context.SourceObjectId, forWrite: false);
                     ResolvedLocation to = Resolve(context, step.TargetObjectId, forWrite: true);
                     SourceGuard.EnsureUsable(from.FileSystemPath ?? throw new DomainException("source_not_a_directory", "The source is not a directory."));
-                    // At most the deletions that were shown to the user, whatever the source looks like now.
+                    // At most the deletions that were shown to the user, whatever the source looks like now. A direct
+                    // sync has no plan to be shown, so it deletes what a sync deletes.
                     await rclone.SyncAsync(
-                        from.RcloneSpec, to.RcloneSpec, step.ToDelete,
+                        from.RcloneSpec, to.RcloneSpec, context.Direct ? -1 : step.ToDelete,
                         p => Progress(runId, step, p.TotalBytes > 0 ? (double)p.Bytes / p.TotalBytes : 0, p.Bytes), cancellationToken);
                     break;
                 }
@@ -241,7 +261,9 @@ public sealed partial class RunService
                     ResolvedLocation from = Resolve(context, context.SourceObjectId, forWrite: false);
                     ResolvedLocation to = Resolve(context, step.TargetObjectId, forWrite: true);
                     await EnsureRemoteAsync(from, cancellationToken);
-                    string snapshot = step.Arguments.SnapshotPath == null ? step.Arguments.SnapshotId! : $"{step.Arguments.SnapshotId}:{step.Arguments.SnapshotPath}";
+                    ResticRepository source = Repository(from);
+                    string snapshotId = step.Arguments.SnapshotId ?? await LatestSnapshotIdAsync(source, cancellationToken);
+                    string snapshot = step.Arguments.SnapshotPath == null ? snapshotId : $"{snapshotId}:{step.Arguments.SnapshotPath}";
                     string directory = to.FileSystemPath ?? throw new DomainException("target_not_a_directory", "The target is not a directory.");
                     BeginRestoreOutput(step, directory);
                     await restic.RestoreAsync(

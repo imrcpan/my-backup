@@ -222,6 +222,9 @@ public sealed class Run
     /// <summary>For a sync, the object with the newest copy; empty otherwise.</summary>
     public string SourceObjectId { get; set; } = "";
 
+    /// <summary>True when the run was started without a plan: it goes at once and deletes what a sync deletes.</summary>
+    public bool Direct { get; set; }
+
     /// <summary>What the plan was made from. If the group changed after it, the plan is stale.</summary>
     public string Fingerprint { get; set; } = "";
 
@@ -247,6 +250,7 @@ public sealed class Run
         GroupId = GroupId,
         GroupName = GroupName,
         SourceObjectId = SourceObjectId,
+        Direct = Direct,
         Fingerprint = Fingerprint,
         State = State,
         CreatedAt = CreatedAt,

@@ -79,6 +79,7 @@ public interface IRcloneClient
     /// <summary>
     /// Makes the target look like the source. It stops before it deletes more than
     /// <paramref name="maxDeletes"/> files, which is what the user was shown and confirmed.
+    /// Pass -1 for no limit (used by direct sync, which skips planning).
     /// </summary>
     Task SyncAsync(string source, string target, long maxDeletes, Action<RcloneSyncProgress>? onProgress = null, CancellationToken cancellationToken = default);
 }
@@ -185,12 +186,25 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
     {
         ValidateLocation(source);
         ValidateLocation(target);
-        ArgumentOutOfRangeException.ThrowIfNegative(maxDeletes);
+        if (maxDeletes >= 0)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(maxDeletes);
+        }
+
+        List<string> args = [
+            "sync", "--use-json-log", "--stats", "1s", "--stats-log-level", "NOTICE",
+        ];
+        if (maxDeletes >= 0)
+        {
+            args.Add("--max-delete");
+            args.Add(maxDeletes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        args.Add("--");
+        args.Add(source);
+        args.Add(target);
+
         ProcessResult result = await RunAsync(
-            [
-                "sync", "--use-json-log", "--stats", "1s", "--stats-log-level", "NOTICE",
-                "--max-delete", maxDeletes.ToString(System.Globalization.CultureInfo.InvariantCulture), "--", source, target,
-            ],
+            args,
             null,
             cancellationToken,
             line =>

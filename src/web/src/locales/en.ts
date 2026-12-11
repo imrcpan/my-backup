@@ -240,6 +240,11 @@ export const en = {
   'newrun.targets.all': 'Select all',
   'newrun.plan': 'Make the plan',
   'newrun.planning': 'Planning…',
+  'newrun.direct': 'Sync now',
+  'newrun.direct.confirm.title': 'Sync without a plan?',
+  'newrun.direct.confirm.body':
+    'The run starts at once and no plan is made. Files that are gone from the newest copy are deleted from the targets. The run page shows its progress and it can be cancelled.',
+  'newrun.direct.confirm': 'Sync now',
   'newrun.nothing': 'The plan only reads and tries things. Nothing is changed until you confirm it.',
   'runs.col.time': 'Started',
   'runs.col.kind': 'Kind',

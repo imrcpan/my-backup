@@ -104,6 +104,8 @@ export const api = {
     log: (id: string) => request<{ lines: string[] }>('GET', `/api/runs/${enc(id)}/log`),
     planSync: (groupId: string, sourceObjectId: string, targetObjectIds?: string[]) =>
       request<Run>('POST', '/api/runs/sync', { groupId, sourceObjectId, targetObjectIds }),
+    directSync: (groupId: string, sourceObjectId: string, targetObjectIds?: string[]) =>
+      request<Run>('POST', '/api/runs/sync/direct', { groupId, sourceObjectId, targetObjectIds }),
     planRestore: (groupId: string, objectId: string, snapshotId: string, targetDirectory: string, paths?: string[]) =>
       request<Run>('POST', '/api/runs/restore', { groupId, objectId, snapshotId, targetDirectory, paths }),
     planForget: (groupId: string, objectId: string, snapshotIds: string[] | undefined, prune: boolean) =>

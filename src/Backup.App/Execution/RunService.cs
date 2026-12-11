@@ -90,6 +90,67 @@ public sealed partial class RunService(
         }
     }
 
+    /// <summary>
+    /// Skips planning and starts a sync run immediately. The run is registered as Running and returned at once;
+    /// the actual work goes on in the background. Throws "run_in_progress" when another run is already going.
+    /// </summary>
+    /// <exception cref="DomainException">"run_in_progress", or any selection error from <see cref="SyncRules"/>.</exception>
+    public Run StartDirectSync(string groupId, string? sourceObjectId, IReadOnlyList<string>? targetObjectIds)
+    {
+        Run run = workspace.Read((devices, groups) =>
+        {
+            BackupGroup group = groups.Get(groupId);
+            SyncSelection selection = SyncRules.Select(group, sourceObjectId, targetObjectIds);
+            IReadOnlyDictionary<string, StorageDevice> deviceMap = devices.Devices.ToDictionary(d => d.Id);
+            Run r = new()
+            {
+                Id = "r" + Guid.NewGuid().ToString("N")[..12],
+                Kind = RunKind.Sync,
+                GroupId = group.Id,
+                GroupName = group.Name,
+                SourceObjectId = selection.Source.Id,
+                Direct = true,
+                Fingerprint = Fingerprint.Of([selection.Source, .. selection.Targets], deviceMap),
+                State = RunState.Running,
+                CreatedAt = time.GetUtcNow(),
+                StartedAt = time.GetUtcNow(),
+            };
+            foreach (StorageObject target in selection.Targets)
+            {
+                SyncKind kind = SyncRules.KindFor(selection.Source, target);
+                r.Steps.Add(new RunStep
+                {
+                    Id = "s" + Guid.NewGuid().ToString("N")[..8],
+                    Kind = kind switch
+                    {
+                        SyncKind.ResticBackup => StepKind.ResticBackup,
+                        SyncKind.ResticCopy => StepKind.ResticCopy,
+                        SyncKind.FileSync => StepKind.FileSync,
+                        _ => StepKind.RestoreToDirectory,
+                    },
+                    TargetObjectId = target.Id,
+                    State = StepState.Pending,
+                });
+            }
+
+            return r;
+        });
+
+        lock (_gate)
+        {
+            if (runs.Active() != null)
+            {
+                throw new DomainException("run_in_progress", "Another run is going. Wait for it or cancel it.");
+            }
+
+            runs.Add(run);
+            CancellationTokenSource cancel = new();
+            _active[run.Id] = (cancel, Task.Run(() => ExecuteAsync(run.Id, cancel.Token), CancellationToken.None));
+        }
+
+        return runs.Find(run.Id)!;
+    }
+
     /// <exception cref="DomainException">The plan cannot be started: "run_in_progress", "plan_stale", or one of <see cref="Run.EnsureCanStart"/>.</exception>
     public Run Start(string runId, bool acknowledgedDestructive)
     {
