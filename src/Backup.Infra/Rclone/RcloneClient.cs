@@ -64,6 +64,13 @@ public interface IRcloneClient
     Task CreateGoogleDriveRemoteAsync(string remote, Action<string>? onLine = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Checks whether a directory exists. <paramref name="spec"/> is a local path or "remote:/path".
+    /// Returns false when the path is not found; throws when the check itself failed (the server is unreachable, the
+    /// remote is not configured, …).
+    /// </summary>
+    Task<bool> DirectoryExistsAsync(string spec, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Finds what making <paramref name="target"/> look like <paramref name="source"/> would copy and delete.
     /// Both are a directory or "remote:/path".
     /// </summary>
@@ -265,6 +272,67 @@ public sealed partial class RcloneClient(IProcessRunner runner, RcloneOptions? o
         {
             throw new ExternalToolException("remote_invalid", "The remote name is not valid.");
         }
+    }
+
+    public async Task<bool> DirectoryExistsAsync(string spec, CancellationToken cancellationToken = default)
+    {
+        // A local path: just check the file system.
+        if (!spec.Contains(':'))
+        {
+            return Directory.Exists(spec);
+        }
+
+        // A remote path: list the parent and look for the name.
+        // rclone lsjson on a directory that has no subdirectories returns exit 3 "directory not found"
+        // even when the directory itself exists, so we cannot list the target directly.
+        // We list the parent with a trailing slash so the WebDAV backend finds the path correctly.
+        int lastSlash = spec.LastIndexOf('/');
+        string parent;
+        string name;
+        if (lastSlash < 0 || lastSlash == spec.IndexOf(':') + 1)
+        {
+            // spec is "remote:" or "remote:/" or "remote:/name" with the slash right after the colon.
+            int colon = spec.IndexOf(':');
+            parent = spec[..(colon + 1)] + "/";
+            name = lastSlash >= 0 ? spec[(lastSlash + 1)..] : string.Empty;
+        }
+        else
+        {
+            parent = spec[..lastSlash] + "/";
+            name = spec[(lastSlash + 1)..];
+        }
+
+        if (string.IsNullOrEmpty(name))
+        {
+            // spec is the root; just check the remote is reachable by listing it.
+            ProcessResult root = await RunAsync(
+                ["lsjson", "--max-depth", "1", "--contimeout", "15s", "--timeout", "30s", "--retries", "1", "--low-level-retries", "1", parent],
+                null, cancellationToken);
+            if (!root.Succeeded)
+            {
+                string rootErr = root.StandardError;
+                if (rootErr.Contains("connection refused") || rootErr.Contains("no route to host") || rootErr.Contains("dial tcp") || rootErr.Contains("network unreachable"))
+                    throw new ExternalToolException("rclone_failed", Clean(rootErr), root.ExitCode);
+                return false;
+            }
+            return true;
+        }
+
+        ProcessResult result = await RunAsync(
+            ["lsjson", "--max-depth", "1", "--contimeout", "15s", "--timeout", "30s", "--retries", "1", "--low-level-retries", "1", parent],
+            null, cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            string err = result.StandardError;
+            if (err.Contains("connection refused") || err.Contains("no route to host") || err.Contains("dial tcp") || err.Contains("network unreachable"))
+                throw new ExternalToolException("rclone_failed", Clean(err), result.ExitCode);
+            // Parent itself not found: the directory is definitely gone.
+            return false;
+        }
+
+        RcloneJsonEntry[] entries = JsonSerializer.Deserialize(result.StandardOutput, RcloneJson.Default.RcloneJsonEntryArray) ?? [];
+        return entries.Any(e => e.IsDir && string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
     private void Ensure(ProcessResult result)

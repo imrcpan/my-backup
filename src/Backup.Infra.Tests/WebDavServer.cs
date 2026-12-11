@@ -39,7 +39,7 @@ public sealed class WebDavServer : IDisposable
             RedirectStandardError = true,
             RedirectStandardOutput = true,
         };
-        foreach (string argument in new[] { "serve", "webdav", Root, "--addr", $"127.0.0.1:{_port}", "--user", _user, "--pass", _password })
+        foreach (string argument in new[] { "serve", "webdav", Root, "--addr", $"127.0.0.1:{_port}", "--user", _user, "--pass", _password, "--dir-cache-time", "0" })
         {
             info.ArgumentList.Add(argument);
         }

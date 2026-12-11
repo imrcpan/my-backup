@@ -63,7 +63,11 @@ public sealed partial class RunPlanner
 
         await EnsureReadyAsync(to, cancellationToken);
         ResticRepository repository = Repository(to);
-        if (await restic.ExistsAsync(repository, cancellationToken))
+        if (to.RcloneRemote != null && !await rclone.DirectoryExistsAsync(to.RcloneSpec, cancellationToken))
+        {
+            // The directory on the remote was removed; treat it as a new repository.
+        }
+        else if (await restic.ExistsAsync(repository, cancellationToken))
         {
             ResticBackupPlan plan = await restic.PlanBackupAsync(repository, directory, cancellationToken, item => live.Add(item.Action, item.Path, item.Size));
             step.ToAdd = plan.FilesNew;
@@ -101,9 +105,16 @@ public sealed partial class RunPlanner
         await EnsureReadyAsync(from, cancellationToken);
         await EnsureReadyAsync(to, cancellationToken);
 
+        bool sourceDirExists = from.RcloneRemote == null || await rclone.DirectoryExistsAsync(from.RcloneSpec, cancellationToken);
+        if (!sourceDirExists)
+        {
+            throw new DomainException("source_repository_missing", "The repository with the newest copy does not exist.");
+        }
+
         ResticSnapshot latest = await LatestSnapshotAsync(Repository(from), step, cancellationToken);
         ResticRepository destination = Repository(to);
-        if (await restic.ExistsAsync(destination, cancellationToken))
+        bool destinationDirExists = to.RcloneRemote == null || await rclone.DirectoryExistsAsync(to.RcloneSpec, cancellationToken);
+        if (destinationDirExists && await restic.ExistsAsync(destination, cancellationToken))
         {
             IReadOnlyList<ResticSnapshot> present = await restic.SnapshotsAsync(destination, cancellationToken);
             if (present.Any(s => s.SameContentAs(latest)))

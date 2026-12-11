@@ -123,6 +123,19 @@ public sealed class WebDavRemoteTests : IDisposable
     }
 
     [Fact]
+    public async Task DirectoryExistsAsync_is_true_for_a_present_directory_and_false_after_it_is_deleted()
+    {
+        string target = Path.Combine(_server.Root, "repo");
+        Directory.CreateDirectory(target);
+
+        Assert.True(await _rclone.DirectoryExistsAsync($"{Remote}:/repo", Ct));
+
+        Directory.Delete(target, true);
+
+        Assert.False(await _rclone.DirectoryExistsAsync($"{Remote}:/repo", Ct));
+    }
+
+    [Fact]
     public void The_resolver_makes_the_server_a_remote_location_and_defines_it()
     {
         WebDavRemotes remotes = new(new ProcessRunner());

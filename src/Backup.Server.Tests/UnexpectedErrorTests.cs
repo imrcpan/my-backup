@@ -16,6 +16,7 @@ public sealed class UnexpectedErrorTests : IDisposable
 
         public Task<IReadOnlyList<string>> ListRemotesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        public Task<bool> DirectoryExistsAsync(string spec, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<RemoteStatus> CheckRemoteAsync(string remote, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<RcloneEntry>> ListDirectoriesAsync(string remote, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
